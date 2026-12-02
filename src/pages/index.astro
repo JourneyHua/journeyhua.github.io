@@ -1,15 +1,14 @@
 ---
 import Base from '../layouts/Base.astro';
-import { publicProjects } from '../data/public-projects';
-import { privateProjects } from '../data/private-projects';
+import content from '../data/notion-content.json';
 
-// 首页精选：公开、非公开混着放
-const featured = [publicProjects[0], privateProjects[0], publicProjects[1], privateProjects[3]];
+// 首页精选：公开、非公开混着放，顺序和精选标记都以 Notion 为准
+const featured = content.projects.filter((project) => project.featured);
 ---
 
 <Base title="Journey · io.ihua.run">
 	<h1>Journey</h1>
-	<p class="lead">写点自己用的小工具，顺手把它们放在这里。</p>
+	<p class="lead">{content.homeIntro}</p>
 
 	<h2>精选项目</h2>
 	<div class="cards">
@@ -26,7 +25,7 @@ const featured = [publicProjects[0], privateProjects[0], publicProjects[1], priv
 					<p>{project.description}</p>
 					<div class="meta">
 						<span>{project.stack}</span>
-						{project.private && <span class="badge">私有</span>}
+						{!project.public && <span class="badge">私有</span>}
 					</div>
 				</article>
 			))
