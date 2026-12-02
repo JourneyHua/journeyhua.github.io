@@ -1,0 +1,17 @@
+---
+import type { PublicProject } from '@portfolio/shared';
+import SiteLayout from '../../layouts/SiteLayout.astro';
+import { readSnapshot, projectRoutes } from '../../lib/snapshot';
+import { statusLabels, formatDate } from '../../lib/format';
+export function getStaticPaths() { return projectRoutes(readSnapshot()); }
+interface Props { project: PublicProject; alias: boolean; }
+const { project, alias } = Astro.props;
+const canonical = '/projects/' + project.slug + '/';
+---
+<SiteLayout title={project.title + ' · Journey_Hua'} description={project.summary} canonical={canonical} noindex={alias} structuredData={alias ? undefined : {'@context':'https://schema.org','@type':'CreativeWork',name:project.title,description:project.summary,url:new URL(canonical,Astro.site).href,dateModified:project.updatedAt,author:{'@type':'Person',name:'Journey_Hua'},keywords:project.techStack.join(', ')}}>
+  {alias && <meta slot="head" http-equiv="refresh" content={'0;url=' + canonical}/>}
+  {alias ? <section class="message-page"><p class="eyebrow">PROJECT MOVED</p><h1>这个项目有了新地址。</h1><p>正在为你前往最新的项目记录。</p><a class="button primary" href={canonical}>查看 {project.title} ↗</a></section> : <>
+    <div id="top"></div><nav class="breadcrumb" aria-label="面包屑"><a href="/#projects">← 全部项目</a><span>/</span><span>{project.category}</span></nav>
+    <article class="project-detail"><header class="detail-header"><div class="detail-eyebrow"><span class:list={['status-tag', project.status]}><i></i>{statusLabels[project.status]}</span><span>{project.visibility === 'private-project' ? '私有项目' : '公开仓库'}</span>{project.featured && <span>✦ 精选</span>}</div><h1>{project.title}</h1><p class="detail-summary">{project.summary}</p><div class="detail-meta"><span>更新于 <time datetime={project.updatedAt}>{formatDate(project.updatedAt)}</time></span><span>{project.category}</span></div></header><div class="detail-grid"><div class="detail-content"><section><p class="eyebrow">01 / THE PROBLEM</p><h2>从什么问题出发</h2><p class="preserve-lines">{project.problem}</p></section><section><p class="eyebrow">02 / WHAT IT DOES</p><h2>它能做什么</h2>{project.capabilities.length ? <ul class="capability-list">{project.capabilities.map((capability,index) => <li><span>{String(index+1).padStart(2,'0')}</span><p>{capability}</p></li>)}</ul> : <p class="muted">更多能力说明正在整理。</p>}</section></div><aside class="detail-sidebar"><section><p class="eyebrow">BUILT WITH</p><h2>技术与工具</h2><div class="tech-tags">{project.techStack.map((tech) => <span>{tech}</span>)}</div></section><section><p class="eyebrow">EXPLORE</p><h2>进一步了解</h2>{project.visibility === 'public-source' && project.sourceUrl && <a class="detail-link" href={project.sourceUrl} target="_blank" rel="noopener noreferrer">查看源代码 <span aria-hidden="true">↗</span></a>}{project.links.map((link) => <a class="detail-link" href={link.url} target="_blank" rel="noopener noreferrer">{link.label}<span aria-hidden="true">↗</span></a>)}{project.visibility === 'private-project' && <p class="private-note">此页展示项目的公开介绍与实践记录。</p>}{project.visibility === 'public-source' && !project.sourceUrl && !project.links.length && <p class="muted">暂未提供外部链接。</p>}</section></aside></div></article><a class="back-projects" href="/#projects">← 继续浏览项目档案</a>
+  </>}
+</SiteLayout>
