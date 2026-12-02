@@ -13,6 +13,7 @@ export interface State {
   sessions: Record<string, Session>; oauthNonces: Record<string, OAuthNonce>;
   approvals: Record<string, Approval>; releases: Record<string, StoredRelease>; audit: AuditEntry[];
   publicSnapshot: PublicSnapshot; publishedVersions: Record<string, string>; activeReleaseId: string | null;
+  pagesRecoveryRequired?: { invalidReleaseId: string; requestedAt: string };
 }
 export const initialState = (): State => ({
   schemaVersion: 1, repositories: {}, projects: {}, sourceRefs: {}, tasks: {}, sessions: {}, oauthNonces: {},

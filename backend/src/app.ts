@@ -84,7 +84,7 @@ export async function createApp(options: AppOptions) {
   });
   app.get('/api/admin/projects', async request => { await security.admin(request); return catalog.projects(); });
   app.get('/api/admin/tasks', async request => { await security.admin(request); return catalog.adminTasks(); });
-  app.post('/api/admin/sync', async request => { const session = await security.admin(request, true); await publishing.reconcile(); const result = await catalog.sync(session.login); await publishing.withdrawIfNeeded(session.login); return result; });
+  app.post('/api/admin/sync', async request => { const session = await security.admin(request, true); await publishing.reconcile(undefined, { recoverPages: false }); const result = await catalog.sync(session.login); await publishing.withdrawIfNeeded(session.login); return result; });
   app.patch<{ Params: { repositoryId: string } }>('/api/admin/projects/:repositoryId/settings', async request => { const session = await security.admin(request, true); return catalog.settings(request.params.repositoryId, request.body, session.login); });
   app.post<{ Params: { repositoryId: string } }>('/api/admin/projects/:repositoryId/drafts', async request => { const session = await security.admin(request, true); return catalog.submit(request.body, session.login, request.params.repositoryId); });
   app.post<{ Params: { repositoryId: string } }>('/api/admin/projects/:repositoryId/approve', async request => { const session = await security.admin(request, true); return catalog.approve(request.params.repositoryId, request.body, session.login); });
@@ -93,13 +93,20 @@ export async function createApp(options: AppOptions) {
   app.get('/api/admin/releases', async request => { await security.admin(request); return publishing.list(); });
   app.post<{ Params: { repositoryId: string } }>('/api/admin/projects/:repositoryId/state', async request => { const session = await security.admin(request, true); return publishing.state(request.params.repositoryId, request.body, session.login); });
   app.post<{ Params: { id: string } }>('/api/admin/releases/:id/rollback', async request => { const session = await security.admin(request, true); return publishing.rollback(request.params.id, session.login); });
-  app.get<{ Params: { id: string } }>('/api/deploy/releases/:id', async request => { security.requireCapability(request, 'deploy'); return publishing.snapshot(request.params.id); });
+  app.get<{ Params: { id: string } }>('/api/deploy/releases/:id', async (request, reply) => {
+    security.requireCapability(request, 'deploy');
+    const { snapshot, snapshotHash } = await publishing.snapshot(request.params.id);
+    reply.header('X-Release-Snapshot-Hash', snapshotHash); return snapshot;
+  });
+  app.post<{ Params: { id: string } }>('/api/deploy/releases/:id/validate', async request => {
+    security.requireCapability(request, 'deploy'); return publishing.validate(request.params.id, request.body);
+  });
   app.post<{ Params: { id: string } }>('/api/deploy/releases/:id/reconcile', async request => { security.requireCapability(request, 'deploy'); await publishing.reconcile(request.params.id); return { release: await publishing.get(request.params.id) }; });
   app.get('/api/agent/tasks', async request => { security.requireCapability(request, 'agent'); return catalog.agentTasks(); });
   app.post<{ Params: { id: string } }>('/api/agent/tasks/:id/claim', async request => { security.requireCapability(request, 'agent'); return catalog.claim(request.params.id); });
   app.get<{ Params: { id: string } }>('/api/agent/tasks/:id/sources', async request => { security.requireCapability(request, 'agent'); return catalog.sources(request.params.id); });
   app.post('/api/agent/drafts', async request => { security.requireCapability(request, 'agent'); return catalog.submit(request.body, 'agent'); });
-  app.post('/api/internal/sync', async request => { security.requireCapability(request, 'scheduler'); await publishing.reconcile(); const result = await catalog.sync('scheduler'); await publishing.withdrawIfNeeded('scheduler'); return result; });
+  app.post('/api/internal/sync', async request => { security.requireCapability(request, 'scheduler'); await publishing.reconcile(undefined, { recoverPages: false }); const result = await catalog.sync('scheduler'); await publishing.withdrawIfNeeded('scheduler'); return result; });
   if (existsSync(config.frontendDist)) await app.register(fastifyStatic, { root: config.frontendDist, index: ['index.html'], redirect: true });
   app.addHook('onClose', async () => store.close());
   return app;

@@ -161,13 +161,13 @@ test('incremental releases retain unselected projects, reserve aliases and remov
   const concurrent = await create([]); assert.equal(concurrent.statusCode, 409); assert.equal(concurrent.json().error, 'release_in_progress');
   publisher.runs.set(increment.id, successfulRun(increment.id)); await app.inject('/api/admin/releases');
   const snapshot = (await app.inject('/api/public/snapshot')).json(); assert.equal(snapshot.projects.length, 2);
-  assert.deepEqual(snapshot.projects.find((project: {id:string}) => project.id === '101').aliases, ['useful-tool']);
+  assert.deepEqual(snapshot.projects.find((project: {id:string}) => project.id === 'project-renamed-project').aliases, ['useful-tool']);
   const collision = await saveAndApprove(app, '102', 'useful-tool'); assert.equal((await create([{ repositoryId: '102', versionId: collision.id }])).statusCode, 409);
   const hidden = await app.inject({ method: 'POST', url: '/api/admin/projects/101/state', headers: adminHeaders, payload: { state: 'hidden' } });
   assert.equal(hidden.statusCode, 200, hidden.body); assert.match(hidden.json().message, /成功后/);
   assert.equal((await app.inject('/api/public/snapshot')).json().projects.length, 2);
   publisher.runs.set(hidden.json().release.id, successfulRun(hidden.json().release.id)); await app.inject('/api/admin/releases');
-  const withdrawn = (await app.inject('/api/public/snapshot')).json(); assert.equal(withdrawn.projects.length, 1); assert.equal(withdrawn.projects[0].id, '102');
+  const withdrawn = (await app.inject('/api/public/snapshot')).json(); assert.equal(withdrawn.projects.length, 1); assert.equal(withdrawn.projects[0].id, 'project-second-project');
   const audit = (await app.inject('/api/admin/audit')).json().entries;
   assert.ok(audit.some((entry: {action:string}) => entry.action === 'project.state_changed'));
   assert.ok(audit.some((entry: {action:string}) => entry.action === 'release.succeeded'));
@@ -206,7 +206,7 @@ for (const boundary of ['private', 'fork'] as const) test('incremental publicati
   firstRepository[boundary] = true; const before = github.reads.length;
   const response = await createRelease(app, [{ repositoryId: '102', versionId: second.id }]); assert.equal(response.statusCode, 200, response.body);
   const candidate = await downloadRelease(app, response.json().release.id); assert.equal(candidate.statusCode, 200, candidate.body);
-  assert.deepEqual(candidate.json().projects.map((project: { id: string }) => project.id), ['102']);
+  assert.deepEqual(candidate.json().projects.map((project: { id: string }) => project.id), ['project-second-project']);
   assert.ok(!github.reads.slice(before).includes('tree:101'));
   assert.equal((await app.inject('/api/public/snapshot')).json().releaseId, initial.id);
 });

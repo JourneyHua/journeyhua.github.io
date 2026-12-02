@@ -1,4 +1,4 @@
-import { DraftSubmissionSchema, type AgentSources, type AgentTask, type DraftSubmission, type DraftVersion, type Repository } from '@portfolio/shared';
+import { AgentClaimResponseSchema, AgentSourcesSchema, AgentTasksResponseSchema, DraftResponseSchema, DraftSubmissionSchema, type ApiResponseSchema, type DraftSubmission } from '@portfolio/shared';
 
 export class CliError extends Error {}
 const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
@@ -29,16 +29,11 @@ async function readJson(response: Response): Promise<unknown> {
       if (bytes > MAX_RESPONSE_BYTES) { await reader.cancel(); throw new CliError('API 响应超过安全大小限制。'); }
       chunks.push(part.value);
     }
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown;
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } catch (error) {
     if (error instanceof CliError) throw error;
     throw new CliError('API 返回了无效 JSON。');
   } finally { reader.releaseLock(); }
-}
-
-function object(value: unknown): Record<string, unknown> {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new CliError('API 数据结构不符合契约。');
-  return value as Record<string, unknown>;
 }
 
 export class AgentClient {
@@ -48,7 +43,7 @@ export class AgentClient {
     if (!token?.trim() || /[\r\n]/.test(token)) throw new CliError('请设置有效的 PORTFOLIO_AGENT_TOKEN。');
   }
 
-  private async request(path: string, method = 'GET', payload?: DraftSubmission): Promise<unknown> {
+  private async request<T>(path: string, schema: ApiResponseSchema<T>, method = 'GET', payload?: DraftSubmission): Promise<T> {
     const headers: Record<string, string> = { Accept: 'application/json', Authorization: 'Bearer ' + this.token };
     if (payload) headers['Content-Type'] = 'application/json';
     let response: Response;
@@ -64,25 +59,17 @@ export class AgentClient {
       if (response.status === 409) throw new CliError('任务或草稿版本已变化；请重新读取任务与资料。');
       throw new CliError('API 请求未成功（HTTP ' + response.status + '）。');
     }
-    return readJson(response);
+    const result = schema.safeParse(await readJson(response));
+    if (!result.success) throw new CliError('API 数据结构不符合契约。');
+    return result.data;
   }
 
-  async tasks(): Promise<{ tasks: AgentTask[]; repositories: Repository[] }> {
-    const result = object(await this.request('/api/agent/tasks'));
-    if (!Array.isArray(result.tasks) || !Array.isArray(result.repositories)) throw new CliError('API 任务数据不符合契约。');
-    return result as unknown as { tasks: AgentTask[]; repositories: Repository[] };
-  }
-  async claim(id: string): Promise<unknown> { return this.request('/api/agent/tasks/' + encodeURIComponent(id) + '/claim', 'POST'); }
-  async sources(id: string): Promise<AgentSources> {
-    const result = object(await this.request('/api/agent/tasks/' + encodeURIComponent(id) + '/sources'));
-    if (!result.repository || typeof result.sourceHash !== 'string' || !Array.isArray(result.documents)) throw new CliError('API 资料数据不符合契约。');
-    return result as unknown as AgentSources;
-  }
-  async submit(draft: DraftSubmission): Promise<{ version: DraftVersion }> {
+  async tasks() { return this.request('/api/agent/tasks', AgentTasksResponseSchema); }
+  async claim(id: string) { return this.request('/api/agent/tasks/' + encodeURIComponent(id) + '/claim', AgentClaimResponseSchema, 'POST'); }
+  async sources(id: string) { return this.request('/api/agent/tasks/' + encodeURIComponent(id) + '/sources', AgentSourcesSchema); }
+  async submit(draft: DraftSubmission) {
     const parsed = DraftSubmissionSchema.safeParse(draft);
     if (!parsed.success) throw new CliError('草稿未通过共享 schema 校验；未发送请求。');
-    const result = object(await this.request('/api/agent/drafts', 'POST', parsed.data));
-    if (!result.version || typeof result.version !== 'object') throw new CliError('API 草稿数据不符合契约。');
-    return result as unknown as { version: DraftVersion };
+    return this.request('/api/agent/drafts', DraftResponseSchema, 'POST', parsed.data);
   }
 }

@@ -39,6 +39,15 @@ test('private snapshots enforce public identifiers and reject GitHub links in ev
     assert.throws(() => PublicSnapshotSchema.parse({ ...snapshot, projects: [{ ...projected, links: [{ label: 'Detail', url }] }] }), /internal GitHub links/);
   }
 });
+test('all public projections use slug-derived IDs instead of provider repository identifiers', () => {
+  const projected = toPublicProject(repo(), version);
+  assert.equal(projected.id, 'project-portfolio');
+  const snapshot = { ...emptySnapshot(), projects: [projected] };
+  assert.equal(PublicSnapshotSchema.safeParse(snapshot).success, true);
+  for (const id of ['123', 'JourneyHua/portfolio', 'project-previous-slug']) {
+    assert.equal(PublicSnapshotSchema.safeParse({ ...snapshot, projects: [{ ...projected, id }] }).success, false);
+  }
+});
 test('fork repositories cannot be projected', () => assert.throws(() => toPublicProject(repo(false, true), version), /Fork repositories are excluded/));
 test('snapshot rejects extra/private fields, duplicate routes, and private repository URLs', () => {
   const empty = emptySnapshot();

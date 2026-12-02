@@ -5,9 +5,8 @@ on:
   workflow_dispatch:
     inputs:
       release_id:
-        description: '后台审核生成的 release ID；首次安全空站部署可留空。绝不能填写 token。'
-        required: false
-        default: ''
+        description: '必填：后台审核生成的 release ID。绝不能填写 token。'
+        required: true
         type: string
 
 permissions:
@@ -55,6 +54,8 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: frontend/dist
+      - name: Revalidate frozen snapshot and current eligibility
+        run: pnpm exec tsx .github/scripts/fetch-snapshot.ts --validate
       - name: Deploy GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

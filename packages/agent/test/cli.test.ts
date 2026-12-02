@@ -14,6 +14,9 @@ const draft = {
   content: { title: 'Test', slug: 'test', summary: 'Summary', problem: 'Problem', capabilities: ['One'], techStack: ['TypeScript'], category: 'Tools', status: 'active', links: [], featured: false, order: 0 },
   evidence: [], risks: [],
 };
+const repository = { id:'repo-1',owner:'JourneyHua',name:'demo',fullName:'JourneyHua/demo',private:false,fork:false,description:'',url:'https://github.com/JourneyHua/demo',defaultBranch:'main',updatedAt:'2026-12-02T00:00:00Z',sourceHash:'hash-1',analysisEnabled:true,extraAllowedPaths:[] };
+const task = { id:'task-1',repositoryId:'repo-1',sourceHash:'hash-1',status:'pending',createdAt:'2026-12-02T00:00:00Z' };
+const savedVersion = { ...draft,id:'version-1',actor:'agent',createdAt:'2026-12-02T00:00:00Z' };
 function io() {
   const output: string[] = []; const errors: string[] = [];
   return { output, errors, stdout: (text: string) => { output.push(text); }, stderr: (text: string) => { errors.push(text); } };
@@ -91,7 +94,7 @@ test('tasks never retrieves sources implicitly', async () => {
 });
 
 test('sources is explicit, marked untrusted, and writes only the requested new file', async () => {
-  const sources = { repository: { id: 'r1' }, sourceHash: 'abc', documents: [{ path: 'README.md', sha: 'sha', content: 'UNTRUSTED CONTENT' }] };
+  const sources = { repository, sourceHash: 'hash-1', documents: [{ path: 'README.md', sha: 'sha', content: 'UNTRUSTED CONTENT' }] };
   await fixture(draft, async (_path, dir) => {
     const output = join(dir, 'sources.json');
     const out = io(); const fetcher: typeof fetch = async () => Response.json(sources);
@@ -102,6 +105,23 @@ test('sources is explicit, marked untrusted, and writes only the requested new f
     assert.equal(await runCli(['sources', 'task/1', '--output', output], { env, fetcher, ...out }), 1);
     assert.deepEqual(JSON.parse(await readFile(output, 'utf8')), sources);
   });
+});
+
+test('every AgentClient success validates nested data and hides schema issue details', async () => {
+  const cases = [
+    { read:(client:AgentClient)=>client.tasks(), valid:{tasks:[task],repositories:[repository]}, invalid:{tasks:[{...task,status:'approved'}],repositories:[{...repository,url:'PRIVATE SOURCE RESPONSE'}]} },
+    { read:(client:AgentClient)=>client.claim('task-1'), valid:{task:{...task,status:'claimed',claimedAt:'2026-12-02T00:00:01Z',claimedBy:'agent'}}, invalid:{task:{...task,createdAt:42}} },
+    { read:(client:AgentClient)=>client.sources('task-1'), valid:{repository,sourceHash:'hash-1',documents:[{path:'README.md',sha:'sha',content:'UNTRUSTED SOURCE'}]}, invalid:{repository,sourceHash:'hash-1',documents:[{path:'README.md',sha:'sha',content:42,'PRIVATE SOURCE ISSUE KEY':true}]} },
+    { read:(client:AgentClient)=>client.submit(DraftSubmissionSchema.parse(draft)), valid:{version:savedVersion}, invalid:{version:{...savedVersion,content:{...draft.content,links:[{label:'unsafe',url:'javascript:alert(1)'}]}}} },
+  ];
+  for (const example of cases) {
+    const valid = new AgentClient(env.PORTFOLIO_API_URL,env.PORTFOLIO_AGENT_TOKEN,async()=>Response.json(example.valid));
+    assert.deepEqual(await example.read(valid),example.valid);
+    for (const body of [example.invalid,{...example.valid,'PRIVATE SOURCE ISSUE KEY':true}]) {
+      const invalid = new AgentClient(env.PORTFOLIO_API_URL,env.PORTFOLIO_AGENT_TOKEN,async()=>Response.json(body));
+      await assert.rejects(example.read(invalid),error=>error instanceof Error && error.message==='API 数据结构不符合契约。');
+    }
+  }
 });
 
 test('raw remote error bodies and thrown network errors are never exposed', async () => {

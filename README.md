@@ -10,7 +10,7 @@
 - `packages/agent/` — 在你自己的环境中手动运行的 CLI；只读取授权资料并提交草稿，不能批准或发布。
 - `.github/workflows/` — 检查、定时同步与 Pages 发布工作流。
 
-当前站点域名保持 `https://io.ihua.run`。首次部署需要你配置 GitHub OAuth、仓库读取 App、单独的主页发布 App、Render/Neon 和 Actions secrets；仓库不包含这些服务的凭据，也不会在本地直接创建云端资源。详细配置见 [部署指南](docs/deployment.md) 与 [内容和隐私规则](docs/content-policy.md)。
+当前站点已部署于 `https://io.ihua.run`。后台通过 GitHub OAuth、只读仓库 App 与独立发布 App 分离权限；Render/Neon 和 Actions 的真实凭据保存在平台私密字段。新环境需要独立完成这些配置。详细配置见 [部署指南](docs/deployment.md) 与 [内容和隐私规则](docs/content-policy.md)。
 
 ## 本地开发
 

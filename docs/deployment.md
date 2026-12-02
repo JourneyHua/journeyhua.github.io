@@ -1,14 +1,14 @@
 # 部署与日常操作
 
-本仓库包含可运行的代码、数据库迁移、CI、GitHub Pages 发布与每日同步工作流。**没有配置你自己的 Neon / Render / GitHub 凭据并实际跑通平台部署前，服务没有实际部署，也不能据此声称已上线。** 文档中的域名、ID 和 JSON 字段示例不是有效凭据；初始公开数据没有任何项目，不用示例项目冒充作品。
+本项目已采用 GitHub Pages、Render 和 Neon 部署。本文记录可复用的配置和日常维护步骤，不保存账号交接记录、资源 ID、真实凭据或私有资料。首次部署到新环境仍须核验数据库、登录、同步及发布；公开数据只来自管理员审核和发布的版本。
 
 架构是「Pages 公开静态站 + Render 同源后台/API + Neon PostgreSQL」。公开域名保持 **https://io.ihua.run**；后台/API 使用 Render 分配的 HTTPS origin，例如 `BACKEND_ORIGIN`。公开站的“管理”链接指向该 origin 的 /admin/；后台网页、/_astro/ 静态资源、OAuth 回调和 /api/admin/* 都由同一 Fastify 服务提供。后台请求使用 window.location.origin，不依赖跨站 third-party Cookie。Pages 不接收管理员 Cookie。
 
-> 下文的 `BACKEND_ORIGIN` 代表你的实际后端 origin，形如 https://journeyhua-portfolio-api.onrender.com，不含路径或尾部查询参数。以 Render 控制台最终分配的地址为准。
+> 下文的 `BACKEND_ORIGIN` 代表实际后端 origin，例如 `https://portfolio-api.example.com`，不含路径或查询参数。以部署平台最终分配的地址为准；真实配置保存在平台私密字段。
 
 ## 1. 本地准备与检查
 
-需要 Node **22**（建议最新 22.x，满足根包 engines）和 pnpm **10.32.1**。为避开本机已有的损坏全局 pnpm 路径，下面直接通过固定版本 npx 运行；也可使用正常的 Corepack。不要运行全仓 formatter，不需要安装 AI SDK。
+需要 Node **22.12+** 和 pnpm **10.32.1**。下面通过固定版本 npx 运行，也可使用已配置的 Corepack。不要运行全仓 formatter，不需要安装 AI SDK。
 
 ```bash
 npx --yes pnpm@10.32.1 install --frozen-lockfile
@@ -48,13 +48,13 @@ npx --yes pnpm@10.32.1 --filter @portfolio/backend start
 
 ### GitHub OAuth App：只负责管理员登录
 
-以 **JourneyHua** 账号进入 GitHub Settings → Developer settings → OAuth Apps → New OAuth App。Homepage URL 填 https://io.ihua.run，Authorization callback URL 精确填 `BACKEND_ORIGIN`/auth/github/callback；回调必须是后端 origin，不能填 Pages。Client ID / Client Secret 写入 Render。若后端域名变化，先更新这两个地方。OAuth 本身不申请读取全部私库或写仓库权限。[GitHub 创建 OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
+使用站点所有者账号进入 GitHub Settings → Developer settings → OAuth Apps → New OAuth App。Homepage URL 填公开站 origin，Authorization callback URL 精确填 `BACKEND_ORIGIN`/auth/github/callback；回调必须是后端 origin，不能填 Pages。Client ID / Client Secret 写入 Render。若后端域名变化，先更新这两个地方。OAuth 本身不申请读取全部私库或写仓库权限。[GitHub 创建 OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app)
 
-授权依据是 GitHub API 返回的 **login = JourneyHua**，不依据可修改的显示名。公开姓名/显示名为 **Journey_Hua**。不要把 `ADMIN_GITHUB_LOGIN` 设为显示名或逗号分隔名单。
+授权依据是 GitHub API 返回的 **login**，并与 [后端配置约束](../backend/src/config.ts) 中固定的管理员账号核对，不依据可修改的显示名。不要把 `ADMIN_GITHUB_LOGIN` 设为显示名或逗号分隔名单。
 
 ### Reader App：只读选定仓库的受限资料
 
-创建一个独立 GitHub App，关闭无需使用的 Webhook；Repository permissions 仅 **Metadata: Read-only**（GitHub 默认）和 **Contents: Read-only**，不加 Actions、Issues、Administration 或写权限。安装到个人账号 JourneyHua，选择 **Only select repositories**，仅勾选允许收集资料的库，包含需要展示的公有库和明确授权的私有库。以后增加仓库时需在 App 安装页授权；fork 不会进入项目集。
+创建一个独立 GitHub App，关闭无需使用的 Webhook；Repository permissions 仅 **Metadata: Read-only**（GitHub 默认）和 **Contents: Read-only**，不加 Actions、Issues、Administration 或写权限。安装到站点所有者账号，选择 **Only select repositories**，仅勾选允许收集资料的库，包含需要展示的公有库和明确授权的私有库。以后增加仓库时需在 App 安装页授权；fork 不会进入项目集。
 
 将 App ID、该安装的 Installation ID、生成的 private key PEM 分别写入 `GITHUB_APP_ID` / `GITHUB_APP_INSTALLATION_ID` / `GITHUB_APP_PRIVATE_KEY`。App ID 与 Installation ID 不同，不要填 Client ID。PEM 可使用 Render 多行 secret（后端也支持文本形式的反斜杠加 n 转义）。App 无需申请用户 token 或组织全库权限。
 
@@ -62,7 +62,7 @@ npx --yes pnpm@10.32.1 --filter @portfolio/backend start
 
 ### Publisher App：仅主页仓库的 Actions 权限
 
-再创建一个与 Reader **不同**的 GitHub App，Repository permissions 仅 **Actions: Read and write** 和默认 **Metadata: Read-only**。安装范围只勾选 **JourneyHua/journeyhua.github.io**；不要装到所有仓库，不给 Contents write，不给 Administration，也不复用 Reader private key。
+再创建一个与 Reader **不同**的 GitHub App，Repository permissions 仅 **Actions: Read and write** 和默认 **Metadata: Read-only**。安装范围只勾选**本主页仓库**；不要装到所有仓库，不给 Contents write，不给 Administration，也不复用 Reader private key。
 
 将其 App ID、Installation ID、private key PEM 写入 `PUBLISHER_APP_ID` / `PUBLISHER_APP_INSTALLATION_ID` / `PUBLISHER_APP_PRIVATE_KEY`。它只通过 Actions API dispatch 固定的 [publish.yml](../.github/workflows/publish.yml) 并读取 workflow run 状态；GitHub Pages 的写权限属于工作流中的临时 `GITHUB_TOKEN`/OIDC，不属于 Reader 或 Agent token。工作流必须已经存在于默认分支，发布分支默认为 master。
 
@@ -84,7 +84,7 @@ npx --yes pnpm@10.32.1 --filter @portfolio/backend start
 | `DATABASE_URL` | Neon TLS PostgreSQL secret |
 | `PUBLIC_API_URL` | 实际 `BACKEND_ORIGIN`，只含 HTTPS origin |
 | `PUBLIC_SITE_URL` | https://io.ihua.run |
-| `ADMIN_GITHUB_LOGIN` | JourneyHua |
+| `ADMIN_GITHUB_LOGIN` | 与后端固定管理员 login 一致 |
 | `SESSION_SECRET` | 高熵独立随机值，签名会话及保护 CSRF；至少 32 字符 |
 | `AGENT_TOKEN` | 仅给外部 Agent，独立高熵值，至少 32 字符 |
 | `DEPLOY_TOKEN` | 仅给发布 workflow，独立高熵值，至少 32 字符 |
@@ -92,7 +92,7 @@ npx --yes pnpm@10.32.1 --filter @portfolio/backend start
 | `GITHUB_OAUTH_CLIENT_ID` / `GITHUB_OAUTH_CLIENT_SECRET` | OAuth App 的 Client ID / Secret |
 | `GITHUB_APP_ID` / `GITHUB_APP_PRIVATE_KEY` / `GITHUB_APP_INSTALLATION_ID` | Reader App 三项凭据 |
 | `PUBLISHER_APP_ID` / `PUBLISHER_APP_PRIVATE_KEY` / `PUBLISHER_APP_INSTALLATION_ID` | Publisher App 三项凭据 |
-| `PUBLISH_REPOSITORY` | JourneyHua/journeyhua.github.io |
+| `PUBLISH_REPOSITORY` | 本主页仓库的 owner/name，须符合后端固定发布范围 |
 | `PUBLISH_REF` | master；若你更改默认分支，需同时更改此值和 Pages environment 允许分支 |
 | `PUBLISH_WORKFLOW_ID` | 只允许 publish.yml |
 | `FRONTEND_DIST` | 可选高级覆盖；默认定位仓库 `frontend/dist`，一般不要设置 |
@@ -116,7 +116,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 | `DEPLOY_TOKEN` | 与 Render 的同名 token 完全一致；发布下载快照与请求 reconcile |
 | `SCHEDULER_TOKEN` | 与 Render 的同名 token 完全一致；仅调用内部同步 |
 
-**不要**给 workflow 配 `AGENT_TOKEN`、Session secret、Neon URL 或任一 App private key。工作流不接收 token input；唯一发布输入是 release_id。新增 release 时缺 secret 会明确失败但不输出其值；首次无 release_id 的空站部署可无后端凭据运行。所有 HTTP 调用禁止跟随重定向，最多有限重试以容忍冷启动，不会输出响应正文、Authorization 或 secret。
+**不要**给 workflow 配 `AGENT_TOKEN`、Session secret、Neon URL 或任一 App private key。工作流不接收 token input；唯一发布输入是 release_id。所有发布都必须提供后台生成的有效 `release_id` 和上述配置；空输入在构建前失败，不能覆盖现有站点。缺 secret 会明确失败但不输出其值。所有 HTTP 调用禁止跟随重定向，最多有限重试以容忍冷启动，不会输出响应正文、Authorization 或 secret。
 
 部署按此顺序进行：
 
@@ -124,7 +124,7 @@ node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'
 2. 在 Neon 创建数据库；在 Render 用蓝图创建后台，填数据库、三种能力 token、Session secret、OAuth 与两个 App 配置，确认迁移与 /health 正常，核对实际 origin 与 OAuth callback。
 3. 设置上表的三个 Actions secrets。后台部署会一并构建管理页面，直接用 `BACKEND_ORIGIN`/admin/ 验证登录，禁止在 Pages 页面内尝试跨站带 Cookie 调后台。
 4. GitHub Settings → Pages → Build and deployment → Source 选 **GitHub Actions**，不再从根目录旧 HTML 的分支构建。保留 Custom domain **io.ihua.run** 及已有正确 DNS，按平台提示验证域名并开启 HTTPS；不要删除已有根 [CNAME](../CNAME)。前端构建也包含 [frontend/public/CNAME](../frontend/public/CNAME) → dist/CNAME，工作流发布前检查值仍为 io.ihua.run。
-5. 检查 Environments → github-pages 的部署分支规则允许 master；若设置了人工 approval，需要你在 GitHub 批准后 workflow 才能完成。Actions 手工运行 **Publish portfolio**，首次 release_id 留空，得到安全的无项目初始站。这一步不伪造后端 release。
+5. 检查 Environments → github-pages 的部署分支规则允许 master；若设置了人工 approval，需要在 GitHub 批准后 workflow 才能完成。**Publish portfolio 只接收后台创建的有效 release_id**，空输入不会生成初始站或清空已有内容。新环境应先完成后台初始化与审核，再从后台创建发布；不要用示例 ID 或无审核的快照绕过流程。
 6. 运行一次 **Sync repositories**（workflow_dispatch）或后台“同步”，查看待分析任务；仅同步获 App 安装授权且非 fork 的仓库，不自动编造项目、不调用 AI。
 7. 把审阅过的资料交给外部 Agent 产出草稿；回到管理后台完成逐版审核、私库公开同意与显式发布。最后检查对应 workflow、Pages 实际版本、后台 release 和审计记录。
 
@@ -181,13 +181,13 @@ npx --yes pnpm@10.32.1 agent submit .local/draft.json
 
 ## 7. 审核、增量发布与回滚
 
-管理员通过后端 /auth/github/login 完成 GitHub OAuth，只有 login **JourneyHua** 可获会话。所有管理写入（含 logout）都需要 Session + `X-CSRF-Token`；Agent Bearer token 不能调用任何 admin、deploy 或 scheduler 路由。
+管理员通过后端 /auth/github/login 完成 GitHub OAuth，只有后端配置限定的管理员 login 可获会话。所有管理写入（含 logout）都需要 Session + `X-CSRF-Token`；Agent Bearer token 不能调用任何 admin、deploy 或 scheduler 路由。
 
 在后台查看逐版草稿、证据与风险，必要时编辑，保存为新 immutable version。先审核再批准；对私库还要对**该版本**显式勾选 `privateConsent`。私有项目公开名/slug 必须独立于内部仓库身份，不能公开私库全名、GitHub 私有 URL 或内部来源。审核没有依据的描述/链接时删去而不是推测。批准不会自动发布。
 
-选择每个 repository 的已批准 **`versionId`** 后点发布。发布 API 把所选批准稿**增量合并进当前已成功快照**，保留其他已发布项目，同时排除 hidden / archived；不是用勾选集覆盖全站。Workflow 使用独立 `DEPLOY_TOKEN` 下载这一版的 **`PublicSnapshot`** 到 runner temp，严格 schema 校验并核对 `releaseId`，再通过 `PUBLISH_SNAPSHOT_PATH` 构建。源文件、Agent 证据、DB、未批准版本均不进入 Pages artifact。
+选择每个 repository 的已批准 **`versionId`** 后点发布。发布 API 把所选批准稿**增量合并进当前已成功快照**，保留其他已发布项目，同时排除 hidden / archived；不是用勾选集覆盖全站。Workflow 使用独立 `DEPLOY_TOKEN` 下载这一版的 **`PublicSnapshot`** 到 runner temp，严格 schema 校验并核对 `releaseId`，再通过 `PUBLISH_SNAPSHOT_PATH` 构建。源文件、Agent 证据、DB、未批准版本均不进入 Pages artifact。所有项目的公开 ID 都由公开 slug 派生，不携带 GitHub 仓库 ID。快照下载同时取得内容哈希；artifact 上传完成后、Pages 部署前，工作流再次把该哈希交给后端复核，确认仍为同一有效发布，且仓库未变成 fork、未失去私库逐版同意或其他发布资格。任一检查失败都会阻止该次部署。
 
-后端只会在核对对应 display_title = publish:<release_id> / run id，且该 run 最终 completed + success 后激活公开 API 的新版本。仅 dispatch 成功、拿到 200、callback 被调用、构建成功或 artifact 上传都不等于发布成功。失败保留旧公开快照。Pages 发布和后端 API 激活不是分布式原子事务，存在短暂版本差；后台应在 run 结束后刷新发布记录确认最终状态。
+后端只会在核对对应 display_title = publish:<release_id> / run id，且该 run 最终 completed + success 后激活公开 API 的新版本。仅 dispatch 成功、拿到 200、callback 被调用、构建成功或 artifact 上传都不等于发布成功。真正的构建或部署失败保留旧公开快照。激活前还会再次刷新仓库元数据并复核发布资格。若 Pages 已成功部署，但此时发现资格变化，后端拒绝激活该候选版，并持久记录恢复需求，基于上一成功快照、按当前资格排除失效项目后安排一次安全部署。恢复需求在派发失败、run 未出现或服务重启后仍保留，由后续核对或同步继续处理，直到安全部署成功才清除。Pages 发布与 GitHub 仓库设置不构成原子事务，变化被发现到替换部署完成之间仍有暴露窗口，旧副本也可能已被缓存或抓取。后台应在 run 结束后刷新发布记录，确认恢复部署最终成功。
 
 有 release_id 时，工作流最后一步无论前面的发布步骤成败都会请求 reconcile。只有这个通知步骤设置 `continue-on-error: true`：后端休眠或网络导致通知失败时，Actions 仍保留该步骤的错误记录，但不会把已经成功的 Pages 发布改判成整个 run 失败。快照下载/校验、构建、artifact 上传和 Pages 部署步骤的真实失败仍会使 run 失败，后端保留旧公开快照。
 
@@ -198,11 +198,11 @@ npx --yes pnpm@10.32.1 agent submit .local/draft.json
 ## 8. 排错与完成核验
 
 - /health 可达但后台不可用：检查 Render 构建含 `frontend/dist/admin/index.html` 与 /_astro/，从 Render origin 打开后台，核对 Cookie、OAuth callback 与 `PUBLIC_API_URL`。不要通过把 Cookie 改成跨站来规避同源问题。
-- OAuth 401/403：确认实际 GitHub login 是 JourneyHua、Client ID/Secret 属于正确 OAuth App、回调完全一致。显示名 Journey_Hua 不能代替 login。
+- OAuth 401/403：确认 GitHub login 与后端固定管理员一致、Client ID/Secret 属于正确 OAuth App、回调完全一致。显示名不能代替 login。
 - 看不到仓库/资料：检查 Reader 安装选库、Contents read、`analysisEnabled`、允许路径及是否 fork；不要直接扩大到所有库或所有路径。
-- 发布停在 queued/building：检查 Publisher 安装仅主页库且 Actions write、分支 master 上有 [publish.yml](../.github/workflows/publish.yml)、Pages Source=Actions、github-pages 环境审批，以及实际 run 名称。workflow_dispatch 只填 release_id；不要粘 token。
+- 发布停在 queued/building：检查 Publisher 安装仅主页库且 Actions write、分支 master 上有 [publish.yml](../.github/workflows/publish.yml)、Pages Source=Actions、github-pages 环境审批，以及实际 run 名称。workflow_dispatch 只填后台生成的 release_id；不要粘 token。派发后 30 分钟仍从未找到匹配 run 的发布会在下一次核对时标记失败并解除占用，审计动作为 `release.dispatch_expired`；先确认旧发布已失败，再创建新发布。已观察到 run 的发布继续以 GitHub 最终结果为准，不会自动重发。
 - Secret 未配：工作流会给出配置项名称与通用错误，不回显值。对照 Render 与仓库同名 `DEPLOY_TOKEN` / `SCHEDULER_TOKEN`，轮换时两边同时更新；不要用 `AGENT_TOKEN` 顶替。
-- Render 首次请求超时：允许约一分钟唤醒，脚本每次请求最多 90 秒，有限重试仅用于幂等 GET/sync/reconcile。Agent claim/submit 不自动重试，以免重复写入；先查询状态再决定重交。
+- Render 首次请求超时：允许约一分钟唤醒，脚本每次请求最多 90 秒，有限重试仅用于幂等 GET/validate/sync/reconcile。Agent claim/submit 不自动重试，以免重复写入；先查询状态再决定重交。
 - 检查审计入口 GET /api/admin/audit、release run URL、成功快照 `releaseId` 与 Pages 页面；不在日志中记录原始私有资料或任何 token。不要声称“已部署”直到这些平台实测完成。
 
 自动化负责安装、校验、构建、迁移、每日发现任务与受审核发布；剩余手动操作属于你自己的第三方账号、凭据授权、Pages/DNS 配置及人类审核决定。没有 AI cron，没有绕过审核的部署入口。外部 Agent CLI 始终只从进程环境读取凭据，不自动加载本地配置或 token 文件；后端的可选本地配置不改变这一规则。

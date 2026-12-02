@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { PublicSnapshotSchema, toPublicProject, type DraftVersion, type ProjectRecord, type PublicProject, type PublicSnapshot, type Repository } from '@portfolio/shared';
 import { z } from 'zod';
 import type { Config } from './config.js';
@@ -10,6 +10,7 @@ import type { Store } from './store.js';
 
 const selectionSchema = z.object({ repositoryId: z.string().min(1).max(100), versionId: z.string().min(1).max(100) }).strict();
 type Selection = z.infer<typeof selectionSchema>;
+const MISSING_RUN_TIMEOUT_MS = 30 * 60_000;
 function projectFor(snapshot: PublicSnapshot, repositoryId: string, version?: DraftVersion): PublicProject | undefined {
   return snapshot.projects.find(project => project.id === repositoryId || (version && project.id === 'project-' + version.content.slug));
 }
@@ -57,6 +58,9 @@ export class Publishing {
     const release = state.releases[id]; requireThat(release, 404, 'release_not_found', 'Release not found');
     requireThat(state.activeReleaseId === id && ['queued', 'building'].includes(release.status), 409, 'release_not_active', 'Only the active queued or building release can be downloaded');
     return release;
+  }
+  private snapshotHash(snapshot: PublicSnapshot): string {
+    return createHash('sha256').update(JSON.stringify(PublicSnapshotSchema.parse(snapshot))).digest('hex');
   }
   private eligible(state: State, release: StoredRelease): boolean {
     return Object.keys(release.versions).length === release.snapshot.projects.length
@@ -152,17 +156,35 @@ export class Publishing {
       && run.event === 'workflow_dispatch' && run.branch === this.config.publishRef
       && run.workflowPath.split('@')[0] === '.github/workflows/publish.yml' && Date.parse(run.createdAt) >= Date.parse(release.createdAt) - 60_000;
   }
-  async reconcile(id?: string): Promise<void> {
+  async reconcile(id?: string, options: { recoverPages?: boolean } = {}): Promise<void> {
     let release = await this.store.read(state => {
       const target = id || state.activeReleaseId;
       if (!target) return null;
       const current = state.releases[target]; requireThat(current, 404, 'release_not_found', 'Release not found');
       return state.activeReleaseId === target && ['queued', 'building'].includes(current.status) ? current : null;
     });
-    if (!release) return;
+    if (!release) { if (options.recoverPages !== false) await this.startRecoveryIfNeeded(); return; }
     if (!release.dispatchedAt) { await this.dispatch(release.id); release = await this.store.read(state => state.releases[release!.id]!); }
     const run = await this.publisher.findRun(release);
-    if (!run || !this.matches(release, run)) return;
+    if (!run || !this.matches(release, run)) {
+      const dispatchedAt = Date.parse(release.dispatchedAt || '');
+      if (!release.runId && Number.isFinite(dispatchedAt) && Date.now() - dispatchedAt >= MISSING_RUN_TIMEOUT_MS) {
+        await this.store.transaction(state => {
+          const current = state.releases[release!.id];
+          if (!current || state.activeReleaseId !== current.id || !['queued', 'building'].includes(current.status) || current.runId) return;
+          const currentDispatchedAt = Date.parse(current.dispatchedAt || '');
+          if (!Number.isFinite(currentDispatchedAt) || Date.now() - currentDispatchedAt < MISSING_RUN_TIMEOUT_MS) return;
+          current.status = 'failed'; current.completedAt = now();
+          current.error = 'No matching GitHub workflow run appeared within 30 minutes; create a new release';
+          state.activeReleaseId = null; audit(state, 'publisher', 'release.dispatch_expired', current.id);
+        });
+      }
+      if (options.recoverPages !== false) await this.startRecoveryIfNeeded();
+      return;
+    }
+    if (run.status === 'completed' && run.conclusion === 'success') {
+      await this.refreshMetadata?.(Object.keys(release.versions), 'publisher');
+    }
     await this.store.transaction(state => {
       const current = state.releases[release!.id]!;
       if (state.activeReleaseId !== current.id || !['queued', 'building'].includes(current.status) || !this.matches(current, run)) return;
@@ -170,6 +192,11 @@ export class Publishing {
       if (run.status !== 'completed') return;
       current.completedAt = now();
       if (run.conclusion !== 'success') { current.status = 'failed'; current.error = 'GitHub workflow concluded: ' + (run.conclusion || 'unknown'); audit(state, 'publisher', 'release.failed', current.id, { runId: run.id }); }
+      else if (!this.eligible(state, current)) {
+        state.pagesRecoveryRequired = { invalidReleaseId: current.id, requestedAt: now() };
+        this.invalidate(state, current);
+        audit(state, 'publisher', 'release.pages_recovery_required', current.id); return;
+      }
       else {
         current.status = 'succeeded'; delete current.error;
         state.publicSnapshot = PublicSnapshotSchema.parse(current.snapshot); state.publishedVersions = { ...current.versions };
@@ -182,17 +209,32 @@ export class Publishing {
             if (project.approvedVersionId === versionId && !['hidden', 'archived'].includes(project.state)) project.state = 'published';
           }
         }
+        delete state.pagesRecoveryRequired;
         audit(state, 'publisher', 'release.succeeded', current.id, { runId: run.id });
       }
       state.activeReleaseId = null;
     });
+    if (options.recoverPages !== false) await this.startRecoveryIfNeeded();
+  }
+  private async startRecoveryIfNeeded(): Promise<void> {
+    const ids = await this.store.read(state => state.pagesRecoveryRequired && !state.activeReleaseId ? Object.keys(state.publishedVersions) : null);
+    if (!ids) return;
+    this.configured();
+    await this.refreshMetadata?.(ids, 'publisher');
+    const release = await this.store.transaction(state => {
+      if (!state.pagesRecoveryRequired || state.activeReleaseId) return null;
+      const recovery = this.queue(state, [], 'publisher');
+      audit(state, 'publisher', 'release.pages_recovery_queued', recovery.id, { invalidReleaseId: state.pagesRecoveryRequired.invalidReleaseId });
+      return recovery;
+    });
+    if (release) await this.dispatch(release.id);
   }
   async list() {
     await this.reconcile();
     return this.store.read(state => ({ releases: Object.values(state.releases).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).map(releaseView) }));
   }
   async get(id: string) { return this.store.read(state => { const release = state.releases[id]; requireThat(release, 404, 'release_not_found', 'Release not found'); return releaseView(release); }); }
-  async snapshot(id: string): Promise<PublicSnapshot> {
+  async snapshot(id: string): Promise<{ snapshot: PublicSnapshot; snapshotHash: string }> {
     const ids = await this.store.read(state => Object.keys(this.active(state, id).versions));
     try { await this.refreshMetadata?.(ids, 'publisher'); }
     catch (error) {
@@ -205,7 +247,24 @@ export class Publishing {
       return PublicSnapshotSchema.parse(release.snapshot);
     });
     requireThat(snapshot, 409, 'release_invalidated', 'The frozen release is no longer eligible; create a new release after review');
-    return snapshot;
+    return { snapshot, snapshotHash: this.snapshotHash(snapshot) };
+  }
+  async validate(id: string, input: unknown): Promise<{ valid: true; snapshotHash: string }> {
+    const { snapshotHash } = z.object({ snapshotHash: z.string().regex(/^[a-f0-9]{64}$/) }).strict().parse(input);
+    const ids = await this.store.read(state => Object.keys(this.active(state, id).versions));
+    try { await this.refreshMetadata?.(ids, 'publisher'); }
+    catch (error) {
+      await this.store.transaction(state => { const release = state.releases[id]; if (release && state.activeReleaseId === id) this.invalidate(state, release); });
+      throw error;
+    }
+    const result = await this.store.transaction(state => {
+      const release = this.active(state, id);
+      if (!this.eligible(state, release)) { this.invalidate(state, release); return 'ineligible' as const; }
+      return this.snapshotHash(release.snapshot) === snapshotHash ? 'valid' as const : 'mismatch' as const;
+    });
+    requireThat(result === 'valid', 409, result === 'ineligible' ? 'release_invalidated' : 'release_snapshot_mismatch',
+      result === 'ineligible' ? 'The frozen release is no longer eligible; create a new release after review' : 'The downloaded snapshot does not match this active release');
+    return { valid: true, snapshotHash };
   }
   async rollback(id: string, actor: string) {
     this.configured();
@@ -239,6 +298,7 @@ export class Publishing {
     return { project: result.project, ...(result.release ? { release: await this.get(result.release.id) } : {}), message: result.release ? '已安排新的静态发布；对应 GitHub Pages 工作流成功后才会移除公开内容。' : '项目已移至待审核状态。' };
   }
   async withdrawIfNeeded(actor: string): Promise<void> {
+    await this.startRecoveryIfNeeded();
     const needed = await this.store.read(state => !state.activeReleaseId && Object.entries(state.publishedVersions).some(([id, versionId]) => {
       const repository = state.repositories[id]; const project = state.projects[id];
       const version = project?.versions.find(version => version.id === versionId);

@@ -11,7 +11,7 @@ pnpm --filter @portfolio/backend migrate
 pnpm --filter @portfolio/backend dev
 ```
 
-authorization、cookie、OAuth code、body、原始 GitHub 响应和来源文本不进入日志。会话使用随机 256-bit HttpOnly Cookie，数据库仅保存会话标识的 HMAC/SHA-256 hash，生产 SESSION_SECRET 必填。OAuth nonce 10 分钟、state 一次性使用、PKCE S256；登录后会话 8 小时。OAuth 只接受真实 login=JourneyHua，不接受显示名 Journey_Hua。
+authorization、cookie、OAuth code、body、原始 GitHub 响应和来源文本不进入日志。会话使用随机 256-bit HttpOnly Cookie，数据库仅保存会话标识的 HMAC/SHA-256 hash，生产 SESSION_SECRET 必填。OAuth nonce 10 分钟、state 一次性使用、PKCE S256；登录后会话 8 小时。OAuth 只接受配置约束中的固定管理员 login，不接受显示名。
 
 server 和 migrate 在非 production 启动时可选加载 backend/.env，路径根据模块位置解析，不依赖 shell cwd；已经存在的 process.env 优先。启动进程 NODE_ENV=production 时完全跳过该文件，使用平台环境变量。只忽略文件不存在，其它读取错误会终止。
 
@@ -58,7 +58,7 @@ AGENT_TOKEN、SCHEDULER_TOKEN、DEPLOY_TOKEN 至少 32 字符且不得相同，�
 | --- | --- |
 | Agent Bearer | GET /api/agent/tasks -> {tasks,repositories}；POST /api/agent/tasks/:id/claim -> {task}；GET /api/agent/tasks/:id/sources -> AgentSources；POST /api/agent/drafts（DraftSubmission）-> {version} |
 | Scheduler Bearer | POST /api/internal/sync -> {discovered,tasks}，同样先 reconcile |
-| Deploy Bearer | GET /api/deploy/releases/:id -> PublicSnapshot；POST /api/deploy/releases/:id/reconcile -> {release} |
+| Deploy Bearer | GET /api/deploy/releases/:id -> PublicSnapshot；POST /api/deploy/releases/:id/validate（{snapshotHash}）验证部署资格；POST /api/deploy/releases/:id/reconcile -> {release} |
 
 Agent 没有批准、发布、回滚、管理设置或 deploy 权限。来源读取和提交前必须 claim 当前任务。所有来源瞬时返回，不存 raw body。API 默认限流 240 次/分钟（每 IP）。
 
@@ -70,7 +70,7 @@ reader App 仅 Metadata:read + Contents:read，安装时显式选择可读仓库
 
 新 release 从当前成功快照增量合并选中的当前批准稿，保留未选中项目，删除 hidden/archived 和不再符合资格的项目。slug 和历史 aliases 保留归属，冲突返回 409。私有发布必须取得该不可变版本的同意；编辑后需重新批准及同意。
 
-同一时间只有一个 active release。派发前先落库，避免请求重试重复派发；网络异常导致派发结果未知时保留 building，等待 GitHub reconciliation，不盲目重复触发。查询 release、计划 sync 或 workflow callback 都可以 reconcile，但 callback 的 body 无权宣布成功。必须查到对应 display_title、run id（若已记录）、workflow path、branch、event、创建时间，并且 GitHub run 已 completed + success，才激活公开 API；失败保留上一版。workflow 在自身执行中回调时可能仍 in_progress，随后管理员查询或计划 sync 才能确认最终状态。
+同一时间只有一个 active release。派发前先落库，避免请求重试重复派发；网络异常导致派发结果未知时保留 building，等待 GitHub reconciliation，不盲目重复触发。从 dispatchedAt 起 30 分钟仍从未查到匹配 run 时，在下一次 reconcile 将其标为 failed、记录 release.dispatch_expired 并解除 active 占用；已观察到 runId 的任务不按此规则过期。查询 release、计划 sync 或 workflow callback 都可以 reconcile，但 callback 的 body 无权宣布成功。必须查到对应 display_title、run id（若已记录）、workflow path、branch、event、创建时间，并且 GitHub run 已 completed + success，才激活公开 API；失败保留上一版。workflow 在自身执行中回调时可能仍 in_progress，随后管理员查询或计划 sync 才能确认最终状态。下载响应的 X-Release-Snapshot-Hash 是冻结快照的 SHA-256；部署前 validate 必须提交同一哈希，并重新核对活动状态和元数据资格。公开 API 激活前也会重复资格核对。历史成功、失败或非活动 release 不能重新下载或通过部署验证；需由人类创建新 release。
 
 hidden/archived 会自动创建撤回 release，返回提示明确说明 GitHub Pages 工作流成功后才移除静态内容，等待时旧内容仍存在。回滚只针对成功历史 release，由人类 session 创建新 release 并重新部署；不修改旧版本、旧发布或审计，仍检查当前 fork/hidden/私有逐版同意边界。
 

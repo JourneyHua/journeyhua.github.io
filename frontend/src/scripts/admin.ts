@@ -1,4 +1,4 @@
-import { PublicSnapshotSchema, type AdminProject, type AdminSession, type AgentTask, type AuditEntry, type DraftVersion, type ProjectContent, type PublicSnapshot, type Release } from '@portfolio/shared';
+import { AdminProjectsResponseSchema, AdminSessionSchema, AdminTasksResponseSchema, AuditResponseSchema, DraftResponseSchema, LogoutResponseSchema, ProjectResponseSchema, ProjectStateResponseSchema, PublicSnapshotSchema, ReleaseResponseSchema, ReleasesResponseSchema, RepositoryResponseSchema, SyncResponseSchema, type AdminProject, type DraftVersion, type ProjectContent, type Release } from '@portfolio/shared';
 import { ApiError, createAdminApi } from '../lib/admin-api';
 import { contentDiff, lines, makeSubmission, mergeReleasePreview } from '../lib/admin-model';
 import { httpsOrigin, safeHttps, reviewLabels, releaseLabels, statusLabels, formatDate } from '../lib/format';
@@ -90,7 +90,7 @@ async function startAdmin(shell: HTMLElement) {
   }));
 
   async function loadRows() {
-    const data = await request<{ projects: AdminProject[] }>('/api/admin/projects');
+    const data = await request('/api/admin/projects', AdminProjectsResponseSchema);
     rows = data.projects;
     byId('pending-badge').textContent = String(rows.filter(row => ['draft', 'pending_review'].includes(row.project.state)).length);
     renderProjectList();
@@ -174,7 +174,7 @@ async function startAdmin(shell: HTMLElement) {
       if (repo.private) { const label = node('label', undefined, 'consent-check'); consent = node('input'); consent.type = 'checkbox'; consent.checked = false; label.append(consent, node('span', '我独立授权公开此版本的项目介绍，已确认没有私有仓库标识、内部链接或机密内容。')); approval.append(label); }
       approval.append(button('批准版本 ' + candidate.id.slice(0, 10), () => {
         if (repo.private && !consent?.checked) { showMessage('请先独立确认此版本的私有项目公开授权。', true); return; }
-        void mutate(async () => { await request('/api/admin/projects/' + encodeURIComponent(repo.id) + '/approve', { method: 'POST', body: JSON.stringify({ versionId: candidate.id, privateConsent: repo.private && Boolean(consent?.checked) }) }); await loadRows(); renderReview(); showMessage('版本已批准。可在发布记录中勾选、预览后发布。'); });
+        void mutate(async () => { await request('/api/admin/projects/' + encodeURIComponent(repo.id) + '/approve', ProjectResponseSchema, { method: 'POST', body: JSON.stringify({ versionId: candidate.id, privateConsent: repo.private && Boolean(consent?.checked) }) }); await loadRows(); renderReview(); showMessage('版本已批准。可在发布记录中勾选、预览后发布。'); });
       }, 'button primary compact'));
       target.append(approval);
     } else target.append(node('p', '尚无内容版本。可新建人工草稿，或先启用分析并同步 Agent 任务。', 'subtle-empty'));
@@ -182,7 +182,7 @@ async function startAdmin(shell: HTMLElement) {
     const actions = node('div', undefined, 'state-actions');
     for (const state of ['hidden', 'archived', 'pending_review'] as const) actions.append(button(state === 'hidden' ? '撤回并隐藏' : state === 'archived' ? '归档项目' : '重新送审', () => {
       if (state !== 'pending_review' && !window.confirm('确认' + (state === 'hidden' ? '撤回隐藏' : '归档') + '此项目？公开页面会在新部署成功后才更新。')) return;
-      void mutate(async () => { const result = await request<{ project: AdminProject['project']; release?: Release; message?: string }>('/api/admin/projects/' + encodeURIComponent(repo.id) + '/state', { method: 'POST', body: JSON.stringify({ state }) }); await loadRows(); renderReview(); if (result.release) await loadReleases(); showMessage(result.message || (result.release ? '已提交撤回发布，静态部署成功后生效。' : '项目审核状态已更新。')); });
+      void mutate(async () => { const result = await request('/api/admin/projects/' + encodeURIComponent(repo.id) + '/state', ProjectStateResponseSchema, { method: 'POST', body: JSON.stringify({ state }) }); await loadRows(); renderReview(); if (result.release) await loadReleases(); showMessage(result.message || (result.release ? '已提交撤回发布，静态部署成功后生效。' : '项目审核状态已更新。')); });
     })); states.append(actions); target.append(states);
     const history = node('section', undefined, 'version-history'); const historyHeading = node('div', undefined, 'subsection-heading');
     historyHeading.append(node('h3', '不可变版本历史'), node('span', project.versions.length + ' 个版本', 'muted')); history.append(historyHeading);
@@ -236,7 +236,7 @@ async function startAdmin(shell: HTMLElement) {
       try {
         const evidence = JSON.parse(valueOf(form, 'evidence') || '[]') as DraftVersion['evidence'];
         const body = makeSubmission(row, editorContent(form), evidence, lines(valueOf(form, 'risks')));
-        void mutate(async () => { const result = await request<{ version: DraftVersion }>('/api/admin/projects/' + encodeURIComponent(row.repository.id) + '/drafts', { method: 'POST', body: JSON.stringify(body) }); selectedVersionId = result.version.id; await loadRows(); renderReview(); showMessage('新版本已保存，旧版未被覆盖。请重新核对并批准。'); });
+        void mutate(async () => { const result = await request('/api/admin/projects/' + encodeURIComponent(row.repository.id) + '/drafts', DraftResponseSchema, { method: 'POST', body: JSON.stringify(body) }); selectedVersionId = result.version.id; await loadRows(); renderReview(); showMessage('新版本已保存，旧版未被覆盖。请重新核对并批准。'); });
       } catch (error) { showMessage(error instanceof Error ? '请检查字段：' + error.message : '字段验证未通过。', true); }
     });
   }
@@ -246,11 +246,11 @@ async function startAdmin(shell: HTMLElement) {
     toggle.append(checkbox, node('span', '允许对此项目创建 Agent 分析任务')); form.append(toggle);
     addField(form, '额外允许读取的资料路径（每行一个）', 'paths', row.repository.extraAllowedPaths.join('\n'), true, '后端会执行路径白名单、类型与体积限制；不允许读取环境变量、密钥等敏感文件。');
     const actions = node('div', undefined, 'editor-actions'); const save = node('button', '保存设置', 'button primary'); save.type = 'submit'; actions.append(button('返回项目审核', renderReview), save); form.append(actions); target.append(form);
-    form.addEventListener('submit', event => { event.preventDefault(); void mutate(async () => { await request('/api/admin/projects/' + encodeURIComponent(row.repository.id) + '/settings', { method: 'PATCH', body: JSON.stringify({ analysisEnabled: checkbox.checked, extraAllowedPaths: lines(valueOf(form, 'paths')) }) }); await loadRows(); renderReview(); showMessage('项目设置已保存。'); }); });
+    form.addEventListener('submit', event => { event.preventDefault(); void mutate(async () => { await request('/api/admin/projects/' + encodeURIComponent(row.repository.id) + '/settings', RepositoryResponseSchema, { method: 'PATCH', body: JSON.stringify({ analysisEnabled: checkbox.checked, extraAllowedPaths: lines(valueOf(form, 'paths')) }) }); await loadRows(); renderReview(); showMessage('项目设置已保存。'); }); });
   }
 
   async function loadTasks() {
-    const { tasks } = await request<{ tasks: AgentTask[] }>('/api/admin/tasks'); const host = byId('task-list'); host.replaceChildren();
+    const { tasks } = await request('/api/admin/tasks', AdminTasksResponseSchema); const host = byId('task-list'); host.replaceChildren();
     if (!tasks.length) { host.append(node('p', '目前没有 Agent 任务。同步启用分析的项目后，这里会出现待处理项。', 'subtle-empty')); return; }
     const table = node('table', undefined, 'admin-table'); const head = node('thead'); const tr = node('tr');
     for (const label of ['任务', '项目', '状态', '领取者', '创建时间']) tr.append(node('th', label)); head.append(tr); table.append(head); const body = node('tbody');
@@ -259,20 +259,20 @@ async function startAdmin(shell: HTMLElement) {
     table.append(body); host.append(table);
   }
   async function loadAudit() {
-    const { entries } = await request<{ entries: AuditEntry[] }>('/api/admin/audit'); const host = byId('audit-list'); host.replaceChildren();
+    const { entries } = await request('/api/admin/audit', AuditResponseSchema); const host = byId('audit-list'); host.replaceChildren();
     if (!entries.length) { host.append(node('p', '暂无审计记录。', 'subtle-empty')); return; }
     for (const entry of [...entries].sort((a, b) => b.at.localeCompare(a.at))) { const item = node('article', undefined, 'audit-item'); const top = node('div', undefined, 'audit-top'); top.append(node('b', entry.action), node('time', formatDate(entry.at)), node('span', entry.actor, 'audit-actor')); item.append(top, node('p', entry.target, 'audit-target')); const details = node('details'); details.append(node('summary', '查看操作详情', 'quiet-button'), node('pre', JSON.stringify(entry.details, null, 2), 'audit-details')); item.append(details); host.append(item); }
   }
   byId('tasks-refresh').addEventListener('click', () => void loadTasks().catch(report));
   byId('audit-refresh').addEventListener('click', () => void loadAudit().catch(report));
   byId('sync-button').addEventListener('click', () => void mutate(async () => {
-    const result = await request<{ discovered: number; tasks: number }>('/api/admin/sync', { method: 'POST', body: '{}' });
+    const result = await request('/api/admin/sync', SyncResponseSchema, { method: 'POST', body: '{}' });
     await loadRows(); renderReview(); await loadTasks(); await loadReleases(); showMessage('同步完成：发现 ' + result.discovered + ' 个项目，创建 ' + result.tasks + ' 个任务。');
   }));
-  byId('logout-button').addEventListener('click', () => void mutate(async () => { await request('/auth/logout', { method: 'POST', body: '{}' }); csrfToken = ''; stopPolling(); loginState(); showMessage('已安全退出工作台。'); }));
+  byId('logout-button').addEventListener('click', () => void mutate(async () => { await request('/auth/logout', LogoutResponseSchema, { method: 'POST', body: '{}' }); csrfToken = ''; stopPolling(); loginState(); showMessage('已安全退出工作台。'); }));
 
   async function loadReleases() {
-    const value = await request<{ releases: Release[] }>('/api/admin/releases'); releases = [...value.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+    const value = await request('/api/admin/releases', ReleasesResponseSchema); releases = [...value.releases].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     renderReleases(); if (releases.some(release => ['queued', 'building'].includes(release.status))) startPolling(); else stopPolling();
   }
   function candidates() { return rows.filter(row => row.project.approvedVersionId && !['hidden', 'archived'].includes(row.project.state)).flatMap(row => { const version = versionFor(row, row.project.approvedVersionId!); return version ? [{ row, version }] : []; }); }
@@ -292,7 +292,7 @@ async function startAdmin(shell: HTMLElement) {
       if (release.status === 'failed') item.append(node('p', '部署失败，公开 API 与页面保持上次成功版本。', 'review-notice'));
       if (release.status === 'succeeded') { const actions = node('div', undefined, 'release-actions'); actions.append(button('回滚至此版本（创建新发布）', () => {
         if (!window.confirm('回滚将创建一个新发布。新静态部署成功后才会切换，是否继续？')) return;
-        void mutate(async () => { await request('/api/admin/releases/' + encodeURIComponent(release.id) + '/rollback', { method: 'POST', body: '{}' }); await loadReleases(); showMessage('已提交回滚发布；构建成功前仍保留当前公开版本。'); });
+        void mutate(async () => { await request('/api/admin/releases/' + encodeURIComponent(release.id) + '/rollback', ReleaseResponseSchema, { method: 'POST', body: '{}' }); await loadReleases(); showMessage('已提交回滚发布；构建成功前仍保留当前公开版本。'); });
       })); item.append(actions); }
       host.append(item);
     }
@@ -301,7 +301,7 @@ async function startAdmin(shell: HTMLElement) {
   byId('create-release-button').addEventListener('click', () => void mutate(async () => {
     const selections = [...checkedVersions].map(([repositoryId, versionId]) => ({ repositoryId, versionId }));
     if (!selections.length) { showMessage('请勾选至少一个已批准版本。', true); return; }
-    const current = PublicSnapshotSchema.parse(await request<PublicSnapshot>('/api/public/snapshot'));
+    const current = PublicSnapshotSchema.parse(await request('/api/public/snapshot', PublicSnapshotSchema));
     const preview = mergeReleasePreview(current, rows, selections);
     byId('release-preview')?.remove(); const panel = node('section', undefined, 'release-preview'); panel.id = 'release-preview';
     panel.append(node('h3', '确认发布预览'), node('p', '合并 ' + selections.length + ' 个批准版本后将有 ' + preview.projects.length + ' 个公开项目。未选择的线上项目保持不变，隐藏和归档项目会移除。此处不改变任何公开内容。'));
@@ -309,7 +309,7 @@ async function startAdmin(shell: HTMLElement) {
     for (const project of preview.projects) { const card = node('article', undefined, 'project-card'); card.append(node('p', project.category + ' · ' + statusLabels[project.status], 'eyebrow'), node('h3', project.title), node('p', project.summary, 'card-summary')); const tags = node('div', undefined, 'tech-tags'); for (const tech of project.techStack) tags.append(node('span', tech)); card.append(tags); cards.append(card); }
     panel.append(cards); const actions = node('div', undefined, 'preview-actions');
     actions.append(button('取消预览', () => panel.remove()), button('确认发布这 ' + selections.length + ' 个版本', () => void mutate(async () => {
-      await request('/api/admin/releases', { method: 'POST', body: JSON.stringify({ selections }) }); checkedVersions.clear(); panel.remove(); await loadReleases(); showMessage('发布已提交。工作台会检查构建状态，失败时保留旧版。');
+      await request('/api/admin/releases', ReleaseResponseSchema, { method: 'POST', body: JSON.stringify({ selections }) }); checkedVersions.clear(); panel.remove(); await loadReleases(); showMessage('发布已提交。工作台会检查构建状态，失败时保留旧版。');
     }), 'button primary'));
     panel.append(actions); byId('release-selection').after(panel); panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   }));
@@ -331,7 +331,7 @@ async function startAdmin(shell: HTMLElement) {
     window.location.replace(api + '/admin/'); return;
   }
   try {
-    const session = await request<AdminSession>('/api/admin/session');
+    const session = await request('/api/admin/session', AdminSessionSchema);
     if (!session || typeof session.csrfToken !== 'string' || !session.csrfToken || typeof session.login !== 'string') throw new ApiError(503, '后端没有提供有效会话，请检查管理服务配置。');
     csrfToken = session.csrfToken; byId('session-login').textContent = session.login;
     setup.hidden = true; login.hidden = true; dashboard.hidden = false;

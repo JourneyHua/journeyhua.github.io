@@ -17,15 +17,16 @@ export function requireSecret(name, value) {
   return value;
 }
 
-// GET snapshot、reconcile 和 sync 都是服务端幂等操作，才允许冷启动重试。
-export async function backendRequest(path, token, method = 'GET') {
+// GET snapshot、validate、reconcile 和 sync 都是服务端幂等操作，才允许冷启动重试。
+/** @param {string} path @param {string} token @param {string} [method] @param {unknown} [body] */
+export async function backendRequest(path, token, method = 'GET', body = undefined) {
   const origin = backendOrigin(process.env.BACKEND_URL);
   const waits = [0, 5_000, 15_000, 30_000];
   for (let attempt = 0; attempt < waits.length; attempt++) {
     if (waits[attempt]) await delay(waits[attempt]);
     let response;
     try {
-      response = await fetch(new URL(path, origin), { method, redirect: 'error', signal: AbortSignal.timeout(90_000), headers: { Authorization: 'Bearer ' + token, Accept: 'application/json' } });
+      response = await fetch(new URL(path, origin), { method, redirect: 'error', signal: AbortSignal.timeout(90_000), headers: { Authorization: 'Bearer ' + token, Accept: 'application/json', ...(body === undefined ? {} : { 'Content-Type': 'application/json' }) }, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
     } catch {
       if (attempt < waits.length - 1) continue;
       throw new Error('后端网络请求失败；已禁用重定向并完成有限冷启动重试。');

@@ -10,7 +10,7 @@
   },
   "projects": [
     {
-      "id": "fixture-public",
+      "id": "project-render-fixture",
       "title": "静态渲染测试项目",
       "slug": "render-fixture",
       "summary": "<script>alert(\"fixture\")</script> is plain text, never markup.",
