@@ -1,0 +1,78 @@
+---
+interface Props {
+	title: string;
+	description?: string;
+}
+
+const { title, description = 'Journey 的个人站' } = Astro.props;
+---
+
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="utf-8" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="description" content={description} />
+		<meta name="generator" content={Astro.generator} />
+		<title>{title}</title>
+		<style>
+			:root {
+				--text: #1a1a1a;
+				--muted: #666;
+				--border: #e5e5e5;
+				--accent: #2563eb;
+			}
+			* { box-sizing: border-box; }
+			body {
+				margin: 0;
+				font-family: system-ui, -apple-system, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+				color: var(--text);
+				line-height: 1.6;
+			}
+			.wrap { max-width: 680px; margin: 0 auto; padding: 0 20px; }
+			header { padding: 28px 0 12px; }
+			nav { display: flex; gap: 20px; font-size: 15px; }
+			nav a { color: var(--muted); text-decoration: none; }
+			nav a:hover { color: var(--text); }
+			main { padding: 24px 0 48px; }
+			h1 { font-size: 28px; margin: 0 0 8px; }
+			h2 { font-size: 20px; margin: 40px 0 12px; }
+			p.lead { color: var(--muted); margin: 0 0 24px; }
+			.cards { display: grid; gap: 12px; }
+			.card {
+				border: 1px solid var(--border);
+				border-radius: 10px;
+				padding: 16px 18px;
+			}
+			.card h3 { margin: 0 0 4px; font-size: 17px; }
+			.card h3 a { color: var(--text); text-decoration: none; }
+			.card h3 a:hover { color: var(--accent); }
+			.card p { margin: 0 0 8px; color: var(--muted); font-size: 15px; }
+			.card .meta { font-size: 13px; color: var(--muted); display: flex; gap: 10px; align-items: center; }
+			.badge {
+				display: inline-block;
+				font-size: 12px;
+				border: 1px solid var(--border);
+				border-radius: 999px;
+				padding: 1px 8px;
+				color: var(--muted);
+			}
+			footer { border-top: 1px solid var(--border); padding: 20px 0 32px; color: var(--muted); font-size: 14px; }
+		</style>
+	</head>
+	<body>
+		<div class="wrap">
+			<header>
+				<nav>
+					<a href="/">首页</a>
+					<a href="/projects/">公开项目</a>
+				</nav>
+			</header>
+			<main>
+				<slot />
+			</main>
+			<footer>© Journey · io.ihua.run</footer>
+		</div>
+	</body>
+</html>
