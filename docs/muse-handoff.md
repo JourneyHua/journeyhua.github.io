@@ -36,7 +36,7 @@
 
 1. **准备合并。** PR Checks 通过后，打开仓库 Settings → Pages，将 Source 改为 GitHub Actions，保留 Custom domain；检查 Environments → github-pages 允许 master。再将草稿 PR 标记为可合并并合并到 master，确认 master 的 CI 通过。不要删除工作分支，保留这些交接链接。
 2. **数据库与后端。** 在 Neon 创建 Free PostgreSQL；在 Render 通过仓库根 Blueprint 创建单个 Free Node Web Service。按环境变量表配置 TLS 数据库连接、实际后台 origin、OAuth 和两个 App。首次资源创建需要先取得后端地址时，可先创建服务再补齐配置并重新部署；配置未齐时的构建或登录失败不能算上线。
-3. **登录与两个 GitHub App。** OAuth Homepage 为 https://io.ihua.run，callback 精确为“实际后台 origin/auth/github/callback”。Reader 仅 Metadata read、Contents read，安装到选定的公开非 fork 仓库；Publisher 仅 Metadata read、Actions write，只安装到 JourneyHua/journeyhua.github.io。它们的 App ID、Installation ID、私钥分别配置，不能混用。
+3. **登录与两个 GitHub App。** OAuth Homepage 为 https://io.ihua.run，callback 精确为“实际后台 origin/auth/github/callback”。Reader 仅 Metadata read、Contents read，安装到选定的公开非 fork 仓库；Publisher 仅 Metadata read、Actions write，只安装到 JourneyHua/journeyhua.github.io。它们的 App ID、Installation ID、私钥分别配置，不能混用。私钥若以下载文件提供，由用户在本机直接填入 Render 私密字段；Muse 不读取该文件，也不要求在聊天上传。
 4. **平台变量。** Render 的 PUBLIC_API_URL 为实际后端 HTTPS origin，PUBLIC_SITE_URL 为 https://io.ihua.run，ADMIN_GITHUB_LOGIN 为 JourneyHua。SESSION_SECRET、AGENT_TOKEN、DEPLOY_TOKEN、SCHEDULER_TOKEN 四个值独立且至少 32 字符，使用平台生成值。其余键名逐项对照部署说明；生产不启用 MEMORY_STORE。确认启动日志中迁移成功，/health 正常，且后台静态页可打开。
 5. **工作流凭据。** 仓库 Settings → Secrets and variables → Actions 仅设置 BACKEND_URL、DEPLOY_TOKEN、SCHEDULER_TOKEN，和 Render 对应值一致。这里不存数据库连接、App 私钥、Session secret 或 Agent token。
 6. **首次空站发布。** 在 master 的 Actions 手动运行 Publish portfolio，首次 release_id 留空。确认 Pages 部署成功、io.ihua.run 可访问，检查正确 DNS 和 HTTPS。不要填示例 release ID 或 token，不重复用空 release_id 覆盖未来已发布的项目。
