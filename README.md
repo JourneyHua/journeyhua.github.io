@@ -1,55 +1,28 @@
-# Journey_Hua 的项目集
+# Journey 的个人站（Astro 极简版，本地预览骨架）
 
-这是一个以静态发布为前台、独立审核 API 为后台的中文项目作品集。项目不会因仓库被发现而自动公开：你在后台审核 Agent 草稿、编辑并明确批准后，发布流程才会生成公开页面。初始公开快照为空，不含预填充项目。
+极简干净风的静态站：默认不发 JS。部署目标是 GitHub Pages，域名 `io.ihua.run`。
 
-## 工作区
+## 页面
 
-- `frontend/` — Astro 静态首页、项目详情、旧地址 404 和管理界面。
-- `backend/` — Fastify API、GitHub 登录与仓库同步、审核状态、PostgreSQL 持久化、发布协调。
-- `packages/shared/` — API、草稿与公开快照共享契约。
-- `packages/agent/` — 在你自己的环境中手动运行的 CLI；只读取授权资料并提交草稿，不能批准或发布。
-- `.github/workflows/` — 检查、定时同步与 Pages 发布工作流。
+- `/` 首页：一句话介绍 + 精选项目卡片（公开、非公开混着放）
+- `/projects/` 公开项目页：WinKit、7zipContext、shengku-dist（数据在 `src/data/public-projects.ts`）
+- 非公开项目（声库 music-library、片造物、小格游、macKit）：数据在 `src/data/private-projects.ts`，卡片只放介绍和技术栈，不给代码链接
 
-当前站点已部署于 `https://io.ihua.run`。后台通过 GitHub OAuth、只读仓库 App 与独立发布 App 分离权限；Render/Neon 和 Actions 的真实凭据保存在平台私密字段。新环境需要独立完成这些配置。详细配置见 [部署指南](docs/deployment.md) 与 [内容和隐私规则](docs/content-policy.md)。
+## 关键文件，别删
 
-## 本地开发
+- `public/CNAME`：内容必须是 `io.ihua.run`。Astro 构建会把 `public/` 原样拷进 `dist/`，部署后 GitHub Pages 靠它认自定义域名。
+- `.github/workflows/deploy.yml`：构建后会校验 `dist/CNAME` 存在且内容为 `io.ihua.run`，不满足直接失败、不部署。
 
-需要 Node.js 22.12+ 和 pnpm 10.32.1。
-
-```sh
-pnpm install
-pnpm check
-```
-
-前端开发服务器：
+## 本地命令
 
 ```sh
-pnpm dev
+npm install   # 安装依赖
+npm run dev   # 本地开发，http://localhost:4321
+npm run build # 构建到 dist/
+npm run preview # 本地预览构建产物
 ```
 
-如需本地 API，可在 `backend/.env` 配置 `MEMORY_STORE=true`、长度至少 32 的独立 `SESSION_SECRET`、`AGENT_TOKEN`、`DEPLOY_TOKEN` 与 `SCHEDULER_TOKEN`，再启动：
+## 还没做的事
 
-```sh
-pnpm dev:backend
-```
-
-本地内存存储只用于开发和自动化测试；生产环境必须使用 PostgreSQL。没有 GitHub OAuth、GitHub Apps 与发布凭据时，相关操作会显示配置未就绪，不会假装成功。不要把 `.env` 或令牌提交到 Git。
-
-## Agent 草稿
-
-将已审阅的结构化草稿写入 JSON 文件，再从本地执行：
-
-```sh
-# 先通过安全的进程环境或凭据管理器设置 PORTFOLIO_API_URL 与 PORTFOLIO_AGENT_TOKEN
-pnpm agent tasks
-pnpm agent claim <task-id>
-pnpm agent sources <task-id> --output .local/sources.json
-pnpm agent validate .local/draft.json
-pnpm agent submit .local/draft.json
-```
-
-网络命令均须设置 `PORTFOLIO_API_URL` 与 `PORTFOLIO_AGENT_TOKEN`；CLI 不会自动从 `.env` 或磁盘读取凭据。你现有环境中的 Agent 根据明确领取任务后取得的受限资料生成 JSON 草稿，CLI 只负责校验和提交，不运行任何模型。Agent 结果始终需要人工审核；CLI 不提供批准或发布命令。
-
-## 安全原则
-
-Fork 仓库会在读取 README 或其他内容前被排除。私有项目默认只进入草稿；每个私有草稿版本必须单独获得明确公开同意，公开名称与链接不能暴露内部仓库身份。详情见 [内容和隐私规则](docs/content-policy.md)。
+- 评论、搜索等互动功能还没接（以后要加可走 Giscus / Pagefind 这类纯前端方案）。
+- 项目卡片目前是手写数据；以后想自动同步 GitHub 仓库列表，可以在构建时调 GitHub API。
