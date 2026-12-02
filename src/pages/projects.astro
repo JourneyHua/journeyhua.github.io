@@ -1,0 +1,25 @@
+---
+import Base from '../layouts/Base.astro';
+import { publicProjects } from '../data/public-projects';
+---
+
+<Base title="公开项目 · Journey">
+	<h1>公开项目</h1>
+	<p class="lead">开源在 GitHub 上的项目，点卡片标题进仓库。</p>
+
+	<div class="cards">
+		{
+			publicProjects.map((project) => (
+				<article class="card">
+					<h3>
+						<a href={project.url}>{project.name}</a>
+					</h3>
+					<p>{project.description}</p>
+					<div class="meta">
+						<span>{project.stack}</span>
+					</div>
+				</article>
+			))
+		}
+	</div>
+</Base>
