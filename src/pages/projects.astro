@@ -1,11 +1,13 @@
 ---
 import Base from '../layouts/Base.astro';
-import { publicProjects } from '../data/public-projects';
+import content from '../data/notion-content.json';
+
+const publicProjects = content.projects.filter((project) => project.public);
 ---
 
 <Base title="公开项目 · Journey">
 	<h1>公开项目</h1>
-	<p class="lead">开源在 GitHub 上的项目，点卡片标题进仓库。</p>
+	<p class="lead">{content.projectsIntro}</p>
 
 	<div class="cards">
 		{
