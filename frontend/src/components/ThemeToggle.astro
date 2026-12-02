@@ -1,0 +1,11 @@
+<button class="theme-toggle icon-button" type="button" data-theme-toggle aria-label="切换深浅主题" title="主题：跟随系统"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M20.5 13A8.5 8.5 0 0 1 11 3.5 8.5 8.5 0 1 0 20.5 13Z"/></svg><span data-theme-label>系统</span></button>
+<script>
+  const modes = ['system', 'light', 'dark'] as const;
+  const media = window.matchMedia('(prefers-color-scheme: dark)');
+  const buttons = document.querySelectorAll<HTMLButtonElement>('[data-theme-toggle]');
+  function readMode(): typeof modes[number] { try { const saved = localStorage.getItem('portfolio-theme'); return saved === 'light' || saved === 'dark' ? saved : 'system'; } catch { return 'system'; } }
+  let mode = readMode();
+  function apply() { document.documentElement.dataset.theme = mode === 'system' ? (media.matches ? 'dark' : 'light') : mode; for (const button of buttons) { const label = {system:'系统',light:'浅色',dark:'深色'}[mode]; button.title = `主题：${label}，点击切换`; button.setAttribute('aria-label', button.title); const span = button.querySelector('[data-theme-label]'); if (span) span.textContent = label; } }
+  for (const button of buttons) button.addEventListener('click', () => { mode = modes[(modes.indexOf(mode) + 1) % modes.length] || 'system'; try { localStorage.setItem('portfolio-theme', mode); } catch {} apply(); });
+  media.addEventListener('change', apply); apply();
+</script>
