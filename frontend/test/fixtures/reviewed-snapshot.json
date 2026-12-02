@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "releaseId": "fixture-reviewed-release",
+  "publishedAt": "2026-11-01T00:00:00.000Z",
+  "profile": {
+    "name": "Journey_Hua",
+    "title": "Journey_Hua 的项目集",
+    "introduction": "这里展示我做过的项目、解决的问题与实践中的取舍。",
+    "githubUrl": "https://github.com/JourneyHua"
+  },
+  "projects": [
+    {
+      "id": "fixture-public",
+      "title": "静态渲染测试项目",
+      "slug": "render-fixture",
+      "summary": "<script>alert(\"fixture\")</script> is plain text, never markup.",
+      "problem": "验证已审核的结构化文字会按文本渲染，而不是插入 HTML。",
+      "capabilities": [
+        "仅用于自动测试",
+        "安全文本 <img src=x onerror=alert(1)>"
+      ],
+      "techStack": [
+        "TypeScript",
+        "Astro"
+      ],
+      "category": "测试工具",
+      "status": "maintained",
+      "links": [
+        {
+          "label": "测试链接",
+          "url": "https://example.test/"
+        }
+      ],
+      "featured": true,
+      "order": 0,
+      "visibility": "public-source",
+      "updatedAt": "2026-11-01T00:00:00.000Z",
+      "sourceUrl": "https://github.com/example/render-fixture",
+      "aliases": [
+        "old-render-fixture"
+      ]
+    },
+    {
+      "id": "project-independent-fixture",
+      "title": "独立展示测试",
+      "slug": "independent-fixture",
+      "summary": "只用于私有项目展示边界测试的公开文本。",
+      "problem": "没有内部仓库身份的独立公开介绍。",
+      "capabilities": [],
+      "techStack": [
+        "TypeScript"
+      ],
+      "category": "测试工具",
+      "status": "experimental",
+      "links": [],
+      "featured": true,
+      "order": 1,
+      "visibility": "private-project",
+      "updatedAt": "2026-11-01T00:00:00.000Z",
+      "sourceUrl": null,
+      "aliases": []
+    }
+  ]
+}
