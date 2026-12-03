@@ -12,12 +12,12 @@ const publicProjects = allProjects
 
 const meta = {
 	description: siteContent.projectsIntro,
-	title: "公开项目",
+	title: siteContent.projectsTitle,
 };
 ---
 
 <PageLayout meta={meta}>
-	<h1 class="title mb-12">公开项目</h1>
+	<h1 class="title mb-12">{siteContent.projectsTitle}</h1>
 	<p class="mb-12">{siteContent.projectsIntro}</p>
 	<ul class="grid gap-4 sm:grid-cols-2" role="list">
 		{

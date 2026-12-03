@@ -65,6 +65,7 @@ const project = defineCollection({
 		stack: z.string(),
 		cover: z.string().regex(/^\/notion-media\/[a-f0-9]{64}\.(?:png|jpg|gif|webp|avif)$/).optional(),
 		url: z.string().url().optional(),
+		releaseUrl: z.string().url().startsWith("https://").optional(),
 		public: z.boolean().default(true),
 		featured: z.boolean().default(false),
 		order: z.number().default(99),

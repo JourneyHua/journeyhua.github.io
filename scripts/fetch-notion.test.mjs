@@ -28,7 +28,7 @@ const navLink = ({ title, path }) => ({
 });
 const page = (results, next_cursor = null) => ({ results, has_more: Boolean(next_cursor), next_cursor });
 
-function fixture(t, { articles = [article('first', 'first')], second = [article('second', 'second')], childName = '文章', explicitId = false, retainMissing = false, failBody = false, media = null, cover = false, navigation = [
+function fixture(t, { articles = [article('first', 'first')], second = [article('second', 'second')], childName = '文章', explicitId = false, retainMissing = false, failBody = false, media = null, cover = false, sections = null, releaseUrl = undefined, navigation = [
 	{ title: '首页', path: '/' }, { title: '项目', path: '/projects/' },
 ] } = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'notion-sync-test-'));
@@ -47,9 +47,14 @@ function fixture(t, { articles = [article('first', 'first')], second = [article(
 			block('heading_2', '首页介绍'), block('paragraph', '首页正文'),
 			block('heading_2', '公开项目页介绍'), block('paragraph', '项目正文'),
 			block('heading_2', '网站导航'), ...navigation.map(navLink),
+			...(sections ? [block('heading_2', '首页栏目'), ...sections.map(navLink), block('heading_2', '项目页标题'), block('paragraph', '工具和作品')] : []),
 			{ id: 'articles', type: 'child_database', child_database: { title: childName } },
 		]),
 	};
+	const [publicRow, draftRow] = responses['/v1/databases/projects/query'][''].results;
+	const [showcaseRow] = responses['/v1/databases/projects/query'].p2.results;
+	if (releaseUrl !== undefined) publicRow.properties['下载与版本说明'] = { url: releaseUrl };
+	for (const row of [draftRow, showcaseRow]) row.properties['下载与版本说明'] = { url: 'https://example.com/private-release' };
 	if (cover) {
 		const [publicRow, draftRow] = responses['/v1/databases/projects/query'][''].results;
 		publicRow.properties['封面'] = { files: [
@@ -180,3 +185,37 @@ for (const navigation of [
 		assert.equal(read('src/data/notion-content.json'), '{"before":true}');
 	});
 }
+
+test('publishes Notion release links and preserves the exact Notion section order and titles', (t) => {
+	const sections = [{ title: '最近写了什么', path: '/posts/' }, { title: '我做的工具', path: '/projects/' }];
+	const releaseUrl = 'https://github.com/JourneyHua/WinKit/releases';
+	const { result, read } = fixture(t, { sections, releaseUrl });
+	assert.equal(result.status, 0, result.stderr);
+	const site = JSON.parse(read('src/data/site-content.json'));
+	assert.deepEqual(site.homeSections, sections);
+	assert.equal(site.projectsTitle, '工具和作品');
+	assert.ok(read('content/projects/published.md').includes(releaseUrl));
+	assert.doesNotMatch(read('content/projects/showcase.md'), /releaseUrl|private-release/);
+	assert.doesNotMatch(read('src/data/notion-content.json'), /private-release/);
+});
+
+test('omits an empty public release link', (t) => {
+	const { result, read } = fixture(t, { releaseUrl: null });
+	assert.equal(result.status, 0, result.stderr);
+	assert.doesNotMatch(read('content/projects/published.md'), /releaseUrl/);
+});
+
+test('rejects invalid public release URLs before writing output', (t) => {
+	const { result, read } = fixture(t, { releaseUrl: 'javascript:void(0)' });
+	assert.notEqual(result.status, 0);
+	assert.match(result.stderr, /必须是公开的 HTTPS 链接/);
+	assert.equal(read('src/data/notion-content.json'), '{"before":true}');
+});
+
+test('rejects duplicate homepage sections rather than silently hiding a section', (t) => {
+	const sections = [{ title: '改标题', path: '/posts/' }, { title: '重复', path: '/posts/' }];
+	const { result, read } = fixture(t, { sections });
+	assert.notEqual(result.status, 0);
+	assert.match(result.stderr, /「首页栏目」.*不可重复/);
+	assert.equal(read('src/data/notion-content.json'), '{"before":true}');
+});

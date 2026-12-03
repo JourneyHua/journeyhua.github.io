@@ -6,13 +6,13 @@ interface Props {
 }
 
 const { project } = Astro.props;
-const { title, description, stack, url, cover, public: isPublic } = project.data;
+const { title, description, stack, url, releaseUrl, cover, public: isPublic } = project.data;
 const repo = isPublic && url ? url : undefined;
 const showcase = repo === "https://github.com/JourneyHua/7zipContext" ? "archive"
 	: repo === "https://github.com/JourneyHua/shengku-dist" ? "music"
 	: repo === "https://github.com/JourneyHua/WinKit" ? "windows" : "generic";
-const hasReleaseLink = showcase === "archive" || showcase === "music";
-const name = showcase === "music" ? "声库 · Shengku" : title;
+const releases = isPublic ? releaseUrl : undefined;
+const name = title;
 ---
 <article class="project-card flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-accent/25">
 	<div data-project-cover={cover ? "notion" : showcase} class="flex h-28 items-center justify-center border-b border-accent/15 bg-accent/8" aria-hidden="true">
@@ -58,11 +58,11 @@ const name = showcase === "music" ? "声库 · Shengku" : title;
 			{stack && <span class="text-muted text-xs">{stack}</span>}
 		</div>
 		{description && <p class="text-sm leading-relaxed">{description}</p>}
-		{repo ? (
+		{repo || releases ? (
 			<div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-2 text-sm">
-				{hasReleaseLink && <a class="cactus-link font-semibold" href={repo + "/releases"} aria-label={name + " 下载与版本说明"}>下载与版本说明</a>}
-				<a class="cactus-link" href={repo} aria-label={name + " GitHub 项目页"}>GitHub 项目页</a>
+				{releases && <a class="cactus-link font-semibold" href={releases} aria-label={name + " 下载与版本说明"}>下载与版本说明</a>}
+				{repo && <a class="cactus-link" href={repo} aria-label={name + " GitHub 项目页"}>GitHub 项目页</a>}
 			</div>
-		) : <span class="text-muted text-xs">源码未公开</span>}
+		) : !isPublic && <span class="text-muted text-xs">源码未公开</span>}
 	</div>
 </article>

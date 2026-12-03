@@ -11,7 +11,8 @@
 			"slug": "7zipcontext",
 			"stack": "C#",
 			"status": "已发布",
-			"url": "https://github.com/JourneyHua/7zipContext"
+			"url": "https://github.com/JourneyHua/7zipContext",
+			"releaseUrl": "https://github.com/JourneyHua/7zipContext/releases"
 		},
 		{
 			"date": "2026-11-10",
@@ -23,19 +24,21 @@
 			"slug": "winkit",
 			"stack": "C#",
 			"status": "已发布",
-			"url": "https://github.com/JourneyHua/WinKit"
+			"url": "https://github.com/JourneyHua/WinKit",
+			"releaseUrl": "https://github.com/JourneyHua/WinKit/releases"
 		},
 		{
 			"date": "2026-11-23",
 			"description": "声库 Shengku 的 Windows x64 正式分发仓库：便携包、SHA256 校验及应用内更新。",
-			"featured": false,
-			"name": "shengku-dist",
+			"featured": true,
+			"name": "声库 · Shengku",
 			"order": 5,
 			"public": true,
 			"slug": "shengku-dist",
 			"stack": "Windows x64",
 			"status": "已发布",
-			"url": "https://github.com/JourneyHua/shengku-dist"
+			"url": "https://github.com/JourneyHua/shengku-dist",
+			"releaseUrl": "https://github.com/JourneyHua/shengku-dist/releases"
 		}
 	],
 	"projectsIntro": "开源在 GitHub 上的项目，点卡片标题进仓库。",
@@ -55,6 +58,17 @@
 		{
 			"path": "/posts/",
 			"title": "博客"
+		}
+	],
+	"projectsTitle": "公开项目",
+	"homeSections": [
+		{
+			"title": "精选项目",
+			"path": "/projects/"
+		},
+		{
+			"title": "最新文章",
+			"path": "/posts/"
 		}
 	]
 }

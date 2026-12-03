@@ -68,7 +68,8 @@ function normalizeProject(row) {
 	const date = p['日期']?.date?.start ?? null;
 	const order = p['排序']?.number ?? ORDER[name] ?? 99;
 	const coverFiles = p['封面']?.files ?? [];
-	return { name, description, stack, url, status, public: status === '已发布', featured, slug, date, order, coverFiles };
+	const releaseUrl = p['下载与版本说明']?.url ?? '';
+	return { name, description, stack, url, status, public: status === '已发布', featured, slug, date, order, coverFiles, releaseUrl };
 }
 
 // 旧版 JSON 里的项目只有 name/description/stack/url/public/featured，补齐缺失字段。
@@ -86,6 +87,7 @@ function coerceProject(entry) {
 		date: entry.date ?? null,
 		order: entry.order ?? ORDER[entry.name] ?? 99,
 		coverFiles: entry.coverFiles ?? [],
+		releaseUrl: entry.releaseUrl ?? '',
 	};
 }
 
@@ -165,15 +167,17 @@ async function queryDatabase(databaseId) {
 	return results;
 }
 
-// The list immediately under 「网站导航」 is rendered in Notion block order.
-function readNavigation(blocks) {
+const DEFAULT_HOME_SECTIONS = [{"title":"精选项目","path":"/projects/"},{"title":"最新文章","path":"/posts/"}];
+
+// A linked list provides a stable section key independently of its editable label.
+function readLinkedList(blocks, name, paths, fallback) {
 	const headings = blocks.flatMap((b, i) =>
-		b.type.startsWith('heading_') && plainText(b[b.type]?.rich_text).trim() === '网站导航' ? [i] : [],
+		b.type.startsWith('heading_') && plainText(b[b.type]?.rich_text).trim() === name ? [i] : [],
 	);
-	if (headings.length !== 1) throw new Error('请在「个人站内容」中保留唯一的「网站导航」标题');
-	const navigation = [];
+	if (!headings.length && fallback) return fallback;
+	if (headings.length !== 1) throw new Error('请在「个人站内容」中保留唯一的「' + name + '」标题');
+	const items = [];
 	const seen = new Set();
-	const allowed = new Set(['/', '/about/', '/projects/', '/posts/']);
 	const base = 'https://io.ihua.run';
 	for (const block of blocks.slice(headings[0] + 1)) {
 		if (block.type !== 'bulleted_list_item') break;
@@ -182,16 +186,26 @@ function readNavigation(blocks) {
 		const urls = new Set(rich.filter((part) => part.plain_text?.trim()).map((part) => part.href ?? part.text?.link?.url));
 		const [href] = urls;
 		const path = typeof href === 'string' && href.startsWith(base + '/') ? href.slice(base.length) : null;
-		if (!title || title.length > 24 || urls.size !== 1 || !allowed.has(path) || seen.has(path)) {
-			throw new Error('「网站导航」每一项需使用原本站链接，不可重复，名称最多 24 字');
+		if (!title || title.length > 24 || urls.size !== 1 || !paths.includes(path) || seen.has(path)) {
+			throw new Error('「' + name + '」每一项需使用原本站链接，不可重复，名称最多 24 字');
 		}
-		navigation.push({ title, path });
+		items.push({ title, path });
 		seen.add(path);
 	}
-	if (!navigation.length) throw new Error('「网站导航」标题下面至少保留一个带本站链接的项目符号');
-	return navigation;
+	if (!items.length || (fallback && items.length !== paths.length)) {
+		throw new Error('「' + name + '」须保留' + (fallback ? '两个' : '至少一个') + '带本站链接的项目符号');
+	}
+	return items;
 }
 
+function validateReleaseUrl(project) {
+	if (!project.public || !project.releaseUrl) return;
+	let url;
+	try { url = new URL(project.releaseUrl); } catch {}
+	if (!url || url.protocol !== 'https:' || url.username || url.password || /[\s\\]/.test(project.releaseUrl)) {
+		throw new Error('项目「' + project.name + '」的「下载与版本说明」必须是公开的 HTTPS 链接');
+	}
+}
 async function fetchFromNotion() {
 	const projects = (await queryDatabase(NOTION_DATABASE_ID)).map(normalizeProject);
 	const blocks = await fetchBlocksRecursive(NOTION_PAGE_ID);
@@ -220,7 +234,9 @@ async function fetchFromNotion() {
 	return {
 		homeIntro: textAfterHeading('首页介绍'),
 		projectsIntro: textAfterHeading('公开项目页介绍'),
-		navigation: readNavigation(blocks),
+		projectsTitle: textAfterHeading('项目页标题').trim() || '公开项目',
+		homeSections: readLinkedList(blocks, '首页栏目', ['/projects/', '/posts/'], DEFAULT_HOME_SECTIONS),
+		navigation: readLinkedList(blocks, '网站导航', ['/', '/about/', '/projects/', '/posts/']),
 		projects,
 		articles,
 	};
@@ -229,7 +245,7 @@ async function fetchFromNotion() {
 const content = hasKeys
 	? await fetchFromNotion()
 	: JSON.parse(readFileSync(jsonPath, 'utf8'));
-const { homeIntro, projectsIntro, navigation } = content;
+const { homeIntro, projectsIntro, navigation, projectsTitle = '公开项目', homeSections = DEFAULT_HOME_SECTIONS } = content;
 if (!homeIntro?.trim() || !projectsIntro?.trim()) {
 	throw new Error('内容里没找到“首页介绍”或“公开项目页介绍”');
 }
@@ -251,6 +267,7 @@ if (!toGenerate.length) throw new Error('未发现可公开的项目，拒绝覆
 for (const p of toGenerate) {
 	if (!p.name.trim()) throw new Error('已公开项目缺少名称');
 	validateSlug(p.slug, projectSlugs, '项目');
+	validateReleaseUrl(p);
 }
 
 const articleSlugs = new Set();
@@ -297,8 +314,8 @@ for (const a of publishable) {
 console.log(`发布清单：项目 ${[...projectSlugs].join(', ')}；${hasKeys ? `文章 ${[...articleSlugs].join(', ') || '无'}` : '文章沿用仓库快照'}`);
 if (hasKeys) {
 	mkdirSync(dirname(jsonPath), { recursive: true });
-	const projects = toGenerate.map(({ coverFiles, ...p }) => ({ ...p, url: p.public ? p.url : '' }));
-	writeFileSync(jsonPath, JSON.stringify({ homeIntro, projectsIntro, navigation, projects }, null, '\t') + '\n');
+	const projects = toGenerate.map(({ coverFiles, ...p }) => ({ ...p, url: p.public ? p.url : '', releaseUrl: p.public ? p.releaseUrl : '' }));
+	writeFileSync(jsonPath, JSON.stringify({ homeIntro, projectsIntro, projectsTitle, homeSections, navigation, projects }, null, '\t') + '\n');
 }
 
 // ---------- GitHub 仓库真实建库日期（公开接口，无需认证） ----------
@@ -346,6 +363,7 @@ for (const p of toGenerate) {
 	if (p.public && p.url) {
 		fm.push(`url: ${yamlSq(p.url)}`);
 	}
+	if (p.public && p.releaseUrl) fm.push('releaseUrl: ' + yamlSq(p.releaseUrl));
 	if (projectCovers.has(slug)) fm.push(`cover: ${yamlSq(projectCovers.get(slug))}`);
 	fm.push(
 		`public: ${p.public}`,
@@ -403,7 +421,7 @@ if (hasKeys) {
 
 // ---------- 生成首页 hero / 项目页 lead 用的 JSON ----------
 mkdirSync(dirname(siteContentPath), { recursive: true });
-writeFileSync(siteContentPath, JSON.stringify({ homeIntro, projectsIntro, navigation }, null, '\t') + '\n');
+writeFileSync(siteContentPath, JSON.stringify({ homeIntro, projectsIntro, projectsTitle, homeSections, navigation }, null, '\t') + '\n');
 console.log(`已写入 ${siteContentPath}`);
 
 // ---------- CNAME（GitHub Pages 自定义域名） ----------
