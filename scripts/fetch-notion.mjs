@@ -9,7 +9,7 @@
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
-import { blocksToMarkdown } from './notion-blocks-to-md.mjs';
+import { blocksToMarkdown, resolveArticleSync } from './notion-blocks-to-md.mjs';
 import { createNotionImageStore } from './notion-image-store.mjs';
 
 const NOTION_API = 'https://api.notion.com/v1';
@@ -137,6 +137,8 @@ async function fetchBlocksRecursive(blockId, depth = 0, maxDepth = 1) {
 	} while (cursor);
 	if (depth < maxDepth) {
 		for (const b of blocks) {
+			// Do not resolve synchronized content from another page/workspace into a public article.
+			if (b.type === 'synced_block' && b.synced_block?.synced_from) continue;
 			if (b.has_children && !['table', 'child_page', 'child_database'].includes(b.type)) {
 				b.children = await fetchBlocksRecursive(b.id, depth + 1, maxDepth);
 			} else if (b.type === 'table') {
@@ -322,7 +324,7 @@ for (const p of toGenerate) {
 }
 const articleBodies = new Map();
 for (const a of publicPosts) {
-	const blocks = await fetchBlocksRecursive(a.id, 0, 6);
+	const blocks = resolveArticleSync(await fetchBlocksRecursive(a.id, 0, 6));
 	await imageStore.rewrite(blocks);
 	articleBodies.set(a.slug, blocksToMarkdown(blocks));
 }

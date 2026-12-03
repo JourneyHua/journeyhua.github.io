@@ -1,0 +1,78 @@
+---
+import savedCalendar from "@/data/github-contributions.json";
+import { fetchCalendar, GITHUB_PROFILE } from "../../scripts/github-contributions.mjs";
+
+type Day = { date: string; count: number | null; level: number };
+let calendar: { fetchedAt: string; days: Day[] } = savedCalendar;
+try { calendar = await fetchCalendar(); } catch { /* anonymous GitHub is best-effort at build time */ }
+const { days, fetchedAt } = calendar;
+const fmt = new Intl.DateTimeFormat("zh-CN", { month: "long", timeZone: "UTC" });
+const months: { label: string; col: number }[] = [];
+const offset = days[0] ? new Date(days[0].date).getUTCDay() : 0;
+const weeks: (Day | null)[][] = [];
+let lastMonth: string | undefined;
+for (let i = 0; i < days.length; i++) {
+	const day = days[i]!;
+	const index = i + offset;
+	const week = Math.floor(index / 7);
+	(weeks[week] ??= Array(7).fill(null))[index % 7] = day;
+	const month = day.date.slice(0, 7);
+	if (week > 0 && lastMonth !== month && months.at(-1)?.col !== week + 1) {
+		months.push({ label: fmt.format(new Date(day.date)), col: week + 1 });
+	}
+	lastMonth = month;
+}
+const total = days.every(({ count }) => count !== null) ? days.reduce((sum, day) => sum + (day.count ?? 0), 0) : null;
+---
+<section class="mt-14" aria-labelledby="github-contributions">
+	<div class="mb-4 flex flex-wrap items-baseline justify-between gap-2">
+		<h2 class="title text-lg" id="github-contributions">GitHub 贡献</h2>
+		<a class="cactus-link text-sm" href={GITHUB_PROFILE}>@JourneyHua</a>
+	</div>
+	{days.length > 0 ? (
+		<>
+			<p class="text-muted mb-3 text-xs">
+				{days[0]?.date} 至 {days.at(-1)?.date}{total !== null && ` · ${total.toLocaleString("zh-CN")} 次贡献`}
+			</p>
+			<div class="contribution-scroll" tabindex="0" role="region" aria-label="近一年公开 GitHub 贡献日历，可横向滚动">
+				<div class="contribution-grid" style={`--weeks:${weeks.length}`} aria-hidden="true">
+					{months.map(({ label, col }) => <span class="contribution-month" style={`grid-column:${col};justify-self:${weeks.length - col < 2 ? "end" : "start"}`}>{label}</span>)}
+					{weeks.flatMap((week, col) => week.map((day, row) => day && (
+						<span class="contribution-cell" data-level={day.level}
+							style={`grid-column:${col + 1};grid-row:${row + 2}`}
+							title={`${day.date} · ${day.count === null ? "贡献等级 " + day.level : day.count + " 次贡献"}`}></span>
+					)))}
+				</div>
+			</div>
+			<div class="text-muted mt-2 flex flex-wrap justify-between gap-x-4 gap-y-1 text-xs">
+				<span>公开数据 · 更新于 {fetchedAt}</span>
+				<span class="flex items-center gap-1" aria-hidden="true">
+					少 {[0,1,2,3,4].map((level) => <span class="contribution-cell" data-level={level}></span>)} 多
+				</span>
+			</div>
+		</>
+	) : <p class="text-muted text-sm">暂时无法读取贡献数据，可到 GitHub 个人页查看。</p>}
+</section>
+<style>
+	.contribution-scroll { overflow-x: auto; padding: .2rem .1rem .6rem; }
+	.contribution-grid {
+		display: grid;
+		grid-template-columns: repeat(var(--weeks), minmax(.52rem, 1fr));
+		grid-template-rows: 1.2rem repeat(7, .64rem);
+		gap: .19rem;
+		min-width: calc(var(--weeks) * .71rem);
+	}
+	.contribution-month { grid-row: 1; white-space: nowrap; font-size: .63rem; color: var(--color-muted); }
+	.contribution-cell {
+		display: inline-block; min-width: .58rem; min-height: .6rem; border-radius: .13rem;
+		background: color-mix(in srgb, var(--color-muted) 14%, var(--color-global-bg));
+	}
+	.contribution-cell[data-level="1"] { background: #a8dfad; }
+	.contribution-cell[data-level="2"] { background: #69bb78; }
+	.contribution-cell[data-level="3"] { background: #329557; }
+	.contribution-cell[data-level="4"] { background: #146638; }
+	:global([data-theme="dark"]) .contribution-cell[data-level="1"] { background: #1c5035; }
+	:global([data-theme="dark"]) .contribution-cell[data-level="2"] { background: #267c48; }
+	:global([data-theme="dark"]) .contribution-cell[data-level="3"] { background: #35a963; }
+	:global([data-theme="dark"]) .contribution-cell[data-level="4"] { background: #69d48a; }
+</style>

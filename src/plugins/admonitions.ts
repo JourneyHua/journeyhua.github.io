@@ -5,6 +5,7 @@ import { toString as mdastToString } from "mdast-util-to-string";
 import type { MdastPluginDefinition } from "satteri";
 import type { AdmonitionType } from "@/types";
 import { h } from "../utils/remark";
+import { renderSpecialDirective } from "./notion-special";
 
 // Supported admonition types
 const Admonitions = new Set<AdmonitionType>(["tip", "note", "important", "caution", "warning"]);
@@ -39,6 +40,8 @@ export function satteriAdmonitionsPlugin(): MdastPluginDefinition {
 		},
 		containerDirective(node) {
 			if (node.data !== undefined) return;
+			const special = renderSpecialDirective(node);
+			if (special) return special;
 			const admonitionType = node.name;
 			if (admonitionType === "notion-toggle") {
 				const first = node.children[0];

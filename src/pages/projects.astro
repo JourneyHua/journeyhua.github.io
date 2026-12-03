@@ -1,6 +1,7 @@
 ---
 import { type CollectionEntry, getCollection } from "astro:content";
-import ProjectPreview from "@/components/ProjectPreview.astro";
+import GitHubContributions from "@/components/GitHubContributions.astro";
+import FormattedDate from "@/components/FormattedDate.astro";
 import siteContent from "@/data/site-content.json";
 import PageLayout from "@/layouts/Base.astro";
 
@@ -10,22 +11,36 @@ const publicProjects = allProjects
 	.filter((p) => p.data.public)
 	.sort((a, b) => a.data.order - b.data.order);
 
+// Keep custom Notion copy verbatim; migrate only the legacy stock card description.
+const intro = siteContent.projectsIntro === "开源在 GitHub 上的项目，点卡片标题进仓库。"
+	? "开源在 GitHub 上的项目，点击项目名称查看源码与说明。" : siteContent.projectsIntro;
+
 const meta = {
-	description: siteContent.projectsIntro,
+	description: intro,
 	title: siteContent.projectsTitle,
 };
 ---
 
 <PageLayout meta={meta}>
-	<h1 class="title mb-12">{siteContent.projectsTitle}</h1>
-	<p class="mb-12">{siteContent.projectsIntro}</p>
-	<ul class="grid gap-4 sm:grid-cols-2" role="list">
-		{
-			publicProjects.map((p) => (
-				<li class="min-w-0">
-					<ProjectPreview project={p} />
-				</li>
-			))
-		}
+	<h1 class="title mb-4">{siteContent.projectsTitle}</h1>
+	<p class="text-muted mb-10">{intro}</p>
+	<ul class="divide-y divide-accent/15 border-y border-accent/15" role="list">
+		{publicProjects.map(({ data, id }) => (
+			<li class="grid gap-x-6 gap-y-1 py-5 sm:grid-cols-[8rem_minmax(0,1fr)]">
+				<FormattedDate class="text-muted text-sm sm:pt-0.5" date={data.publishDate} dateOnly />
+				<div class="min-w-0">
+					<h2 id={id} class="text-base font-semibold">
+						{data.url ? <a class="cactus-link" href={data.url}>{data.title}</a> : data.title}
+					</h2>
+					{data.description && <p class="mt-1.5 text-sm leading-relaxed wrap-anywhere">{data.description}</p>}
+					{data.stack && <p class="text-muted mt-2 text-xs wrap-anywhere">{data.stack}</p>}
+					{data.releaseUrl && (
+						<a class="cactus-link mt-2 inline-flex min-h-8 items-center text-sm" href={data.releaseUrl} aria-label={data.title + " 下载与版本说明"}>下载与版本说明</a>
+					)}
+				</div>
+			</li>
+		))}
 	</ul>
+	{!publicProjects.length && <p class="text-muted mt-5">暂时没有公开项目。</p>}
+	<GitHubContributions />
 </PageLayout>

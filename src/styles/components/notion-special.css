@@ -1,0 +1,33 @@
+.article-copy .notion-special,
+.article-copy .notion-toggle,
+.article-copy .notion-math {
+	margin-block: 1.3rem;
+	border: 1px solid color-mix(in srgb, var(--color-muted) 20%, transparent);
+	background: color-mix(in srgb, var(--color-muted) 5%, var(--color-global-bg));
+	border-radius: .65rem;
+	padding: .8rem 1rem;
+}
+.article-copy .notion-special > :first-child { margin-block-start: 0; }
+.article-copy .notion-special > :last-child { margin-block-end: 0; }
+.article-copy .notion-media-meta,
+.article-copy .notion-media-domain { font-size: .78rem; color: var(--color-muted); }
+.article-copy .notion-media-domain { margin-inline-start: .65rem; }
+.article-copy .notion-media-title { margin-block: .25rem; font-weight: 600; }
+.article-copy .notion-special button { font-size: .88rem; margin-inline-end: .7rem; cursor: pointer; }
+.article-copy :is(.notion-player,.notion-pdf,.notion-diagram-frame,video,audio) {
+	width: 100%; display: block; border: 0; margin-block: .6rem; border-radius: .45rem;
+}
+.article-copy .notion-player { aspect-ratio: 16/9; }
+.article-copy .notion-pdf { height: clamp(22rem, 65vh, 44rem); }
+.article-copy .notion-diagram-frame { background: white; }
+.article-copy .notion-diagram summary { font-size: .85rem; cursor: pointer; }
+.article-copy .notion-math { overflow-x: auto; overflow-wrap: normal; }
+.article-copy .notion-math .katex-display { margin-block: .15em; }
+.article-copy .notion-figure { margin-block: 1.5rem; }
+.article-copy .notion-figure img { display: block; max-height: 36rem; margin: 0 auto; object-fit: contain; }
+.article-copy .notion-figure figcaption { text-align: center; color: var(--color-muted); font-size: .83rem; }
+.article-copy .notion-columns { display: flex; flex-wrap: wrap; gap: .5rem 1.1rem; margin-block: 1.3rem; }
+.article-copy .notion-column { flex: 1 1 min(12rem,100%); min-width: 0; }
+.article-copy .notion-column > :first-child { margin-block-start: 0; }
+.article-copy .notion-column > :last-child { margin-block-end: 0; }
+@media (max-width: 36rem) { .article-copy .notion-column { flex-basis: 100%; } }

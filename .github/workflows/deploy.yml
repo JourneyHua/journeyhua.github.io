@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Test Notion publishing
-        run: node --test scripts/fetch-notion.test.mjs tools/private-posts/worker.test.mjs tools/post-views/worker.test.mjs
+        run: node --test scripts/fetch-notion.test.mjs scripts/special-content.test.mjs tools/private-posts/worker.test.mjs tools/post-views/worker.test.mjs
       - name: Build from Notion
         env:
           PUBLIC_POST_VIEWS_ENDPOINT: ${{ vars.PUBLIC_POST_VIEWS_ENDPOINT }}

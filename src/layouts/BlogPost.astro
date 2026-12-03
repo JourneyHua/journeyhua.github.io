@@ -6,6 +6,8 @@ import TOC from "@/components/blog/TOC.astro";
 import WebMentions from "@/components/blog/webmentions/index.astro";
 
 import BaseLayout from "./Base.astro";
+import "@/styles/components/notion-special.css";
+import "katex/dist/katex.min.css";
 
 interface Props {
 	post: CollectionEntry<"post">;
@@ -63,6 +65,8 @@ const readingTime: string = remarkPluginFrontmatter.readingTime;
 </BaseLayout>
 
 <script>
+	import "@/utils/notion-special-client";
+
 	const scrollBtn = document.getElementById("to-top-btn") as HTMLButtonElement;
 	const targetHeader = document.getElementById("blog-hero") as HTMLDivElement;
 
