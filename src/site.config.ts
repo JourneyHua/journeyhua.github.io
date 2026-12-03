@@ -45,6 +45,10 @@ export const menuLinks: { path: string; title: string }[] = [
 		path: "/projects/",
 		title: "项目",
 	},
+	{
+		path: "/posts/",
+		title: "博客",
+	},
 ];
 
 // https://expressive-code.com/reference/configuration/

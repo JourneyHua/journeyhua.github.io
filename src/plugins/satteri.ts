@@ -46,7 +46,8 @@ export function satteriReadingTimePlugin(): () => MdastPluginDefinition {
 				const textOnPage = mdastToString(root);
 				const readingTime = getReadingTime(textOnPage);
 
-				ctx.data.astro!.frontmatter.readingTime = readingTime.text;
+				ctx.data.astro!.frontmatter.readingTime =
+					`约 ${Math.max(1, Math.round(readingTime.minutes))} 分钟`;
 			},
 		};
 	};

@@ -1,15 +1,21 @@
 ---
 import { type CollectionEntry, getCollection } from "astro:content";
+import PostPreview from "@/components/blog/PostPreview.astro";
 import ProjectPreview from "@/components/ProjectPreview.astro";
 import SocialList from "@/components/SocialList.astro";
+import { getAllPosts } from "@/data/post";
 import siteContent from "@/data/site-content.json";
 import PageLayout from "@/layouts/Base.astro";
+import { collectionDateSort } from "@/utils/date";
 
 // 精选项目（首页展示顺序按 order）
 const allProjects = (await getCollection("project")) as CollectionEntry<"project">[];
 const featuredProjects = allProjects
 	.filter((p) => p.data.featured)
 	.sort((a, b) => a.data.order - b.data.order);
+
+// 最新文章（首页展示最近 5 篇）
+const latestPosts = (await getAllPosts()).sort(collectionDateSort).slice(0, 5);
 ---
 
 <PageLayout meta={{ title: "首页" }}>
@@ -32,4 +38,20 @@ const featuredProjects = allProjects
 			}
 		</ul>
 	</section>
+	{
+		latestPosts.length > 0 && (
+			<section class="mt-16">
+				<h2 class="title text-accent mb-6 text-xl">
+					<a href="/posts/">最新文章</a>
+				</h2>
+				<ul class="space-y-4" role="list">
+					{latestPosts.map((p) => (
+						<li class="grid gap-1 sm:grid-cols-[auto_1fr]">
+							<PostPreview post={p} withDesc />
+						</li>
+					))}
+				</ul>
+			</section>
+		)
+	}
 </PageLayout>
