@@ -28,7 +28,7 @@ const navLink = ({ title, path }) => ({
 });
 const page = (results, next_cursor = null) => ({ results, has_more: Boolean(next_cursor), next_cursor });
 
-function fixture(t, { articles = [article('first', 'first')], second = [article('second', 'second')], childName = '文章', explicitId = false, retainMissing = false, failBody = false, media = null, cover = false, sections = null, releaseUrl = undefined, navigation = [
+function fixture(t, { articles = [article('first', 'first')], second = [article('second', 'second')], childName = '文章', explicitId = false, retainMissing = false, failBody = false, media = null, cover = false, sections = null, homeLimit, releaseUrl = undefined, navigation = [
 	{ title: '首页', path: '/' }, { title: '项目', path: '/projects/' },
 ] } = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'notion-sync-test-'));
@@ -48,6 +48,7 @@ function fixture(t, { articles = [article('first', 'first')], second = [article(
 			block('heading_2', '公开项目页介绍'), block('paragraph', '项目正文'),
 			block('heading_2', '网站导航'), ...navigation.map(navLink),
 			...(sections ? [block('heading_2', '首页栏目'), ...sections.map(navLink), block('heading_2', '项目页标题'), block('paragraph', '工具和作品')] : []),
+			...(homeLimit === undefined ? [] : [block('heading_2', '首页文章篇数'), block('paragraph', homeLimit)]),
 			{ id: 'articles', type: 'child_database', child_database: { title: childName } },
 		]),
 	};
@@ -103,6 +104,22 @@ await import('./scripts/fetch-notion.mjs');
 	});
 	return { root, result, read: (p) => readFileSync(join(root, p), 'utf8') };
 }
+
+test('retains explicit Notion times and reads a validated homepage limit', (t) => {
+	const row = article('first', 'first');
+	row.properties['日期'] = { date: { start: '2026-12-02T23:07:00.000+08:00' } };
+	const { result, read } = fixture(t, { articles: [row], homeLimit: '2' });
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(JSON.parse(read('src/data/site-content.json')).homePostLimit, 2);
+	assert.match(read('content/posts/first.md'), /23:07:00.*\+08:00/);
+	assert.match(read('content/posts/first.md'), /publishTime: true/);
+	assert.doesNotMatch(read('content/posts/second.md'), /publishTime/);
+});
+test('invalid homepage limit falls back without blocking publishing', (t) => {
+	const { result, read } = fixture(t, { homeLimit: '0' });
+	assert.equal(result.status, 0, result.stderr);
+	assert.equal(JSON.parse(read('src/data/site-content.json')).homePostLimit, 5);
+});
 
 test('pages through both Notion databases and publishes only allowed content', (t) => {
 	const { root, result, read } = fixture(t, {

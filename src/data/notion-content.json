@@ -1,4 +1,5 @@
 {
+	"homePostLimit": 5,
 	"homeIntro": "写点自己用的小工具，顺手把它们放在这里。",
 	"projects": [
 		{

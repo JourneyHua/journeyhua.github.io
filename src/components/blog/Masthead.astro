@@ -2,6 +2,7 @@
 import { Image } from "astro:assets";
 import type { CollectionEntry } from "astro:content";
 import FormattedDate from "@/components/FormattedDate.astro";
+import PostViews from "./PostViews.astro";
 
 interface Props {
 	content: CollectionEntry<"post">;
@@ -9,7 +10,7 @@ interface Props {
 }
 
 const {
-	content: { data },
+	content: { data, id },
 	readingTime,
 } = Astro.props;
 ---
@@ -29,18 +30,20 @@ const {
 	)
 }
 {data.draft ? <span class="text-base text-red-500">(Draft)</span> : null}
-<h1 class="title">
+<a href="/posts/" class="cactus-link text-muted mb-4 inline-block text-sm">博客</a>
+<h1 class="title mb-3 text-3xl leading-tight text-pretty sm:text-4xl">
 	{data.title}
 </h1>
-<div class="flex flex-wrap items-center gap-x-3 gap-y-2">
-	<p class="font-semibold">
-		<FormattedDate date={data.publishDate} /> /{" "}
-		{readingTime}
-	</p>
+<div class="text-muted flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm">
+	<span class="whitespace-nowrap">
+		发布于 <FormattedDate date={data.publishDate} withTime={data.publishTime} dateOnly={!data.publishTime} />
+	</span>
+	{readingTime && <span>阅读 {readingTime}</span>}
+	{!data.draft && <PostViews slug={id} />}
 	{
 		data.updatedDate && (
 			<span class="bg-quote/5 text-quote rounded-lg px-2 py-1">
-				Updated:
+				更新于
 				<FormattedDate class="ms-1" date={data.updatedDate} />
 			</span>
 		)
@@ -48,7 +51,7 @@ const {
 </div>
 {
 	!!data.tags?.length && (
-		<div class="mt-2">
+		<div class="mt-4 flex flex-wrap items-center gap-2 text-sm">
 			<svg
 				aria-hidden="true"
 				class="inline-block h-6 w-6"
@@ -66,12 +69,12 @@ const {
 				<path d="M17.573 18.407l2.834 -2.834a2.025 2.025 0 0 0 0 -2.864l-7.117 -7.116" />
 				<path d="M6 9h-.01" />
 			</svg>
-			{data.tags.map((tag, i) => (
+			{data.tags.map((tag) => (
 				<>
 					{/* prettier-ignore */}
 					<span class="contents">
-						<a class="cactus-link inline-block before:content-['#']" data-pagefind-filter={`tag:${tag}`} href={`/tags/${tag}/`}><span class="sr-only">View more blogs with the tag&nbsp;</span>{tag}
-						</a>{i < data.tags.length - 1 && ", "}
+						<a class="cactus-link rounded-full bg-accent/10 px-2.5 py-1 before:content-['#']" data-pagefind-filter={`tag:${tag}`} href={`/tags/${tag}/`}><span class="sr-only">查看同标签文章&nbsp;</span>{tag}
+						</a>
 					</span>
 				</>
 			))}

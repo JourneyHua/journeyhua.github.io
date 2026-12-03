@@ -19,7 +19,8 @@ export async function getTagMeta(tag: string): Promise<CollectionEntry<"tag"> | 
  *  Note: This function doesn't filter draft posts, pass it the result of getAllPosts above to do so.
  */
 export function groupPostsByYear(posts: CollectionEntry<"post">[]) {
-	return Object.groupBy(posts, (post) => post.data.publishDate.getFullYear().toString());
+	return Object.groupBy(posts, (post) => new Intl.DateTimeFormat("zh-CN", { year: "numeric", timeZone: "Asia/Shanghai" })
+		.formatToParts(post.data.publishDate).find((part) => part.type === "year")!.value);
 }
 
 /** returns all tags created from posts (inc duplicate tags)

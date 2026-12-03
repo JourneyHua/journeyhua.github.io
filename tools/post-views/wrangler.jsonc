@@ -1,0 +1,44 @@
+{
+  "name": "journeyhua-post-views",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-03",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "SITE_ORIGIN": "https://io.ihua.run"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.05,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.05
+    }
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "VIEWS",
+        "class_name": "ViewCounter"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "ViewCounter"
+      ]
+    }
+  ],
+  "ratelimits": [
+    {
+      "name": "VIEW_RATE",
+      "namespace_id": "42173",
+      "simple": {
+        "limit": 30,
+        "period": 60
+      }
+    }
+  ]
+}

@@ -1,0 +1,65 @@
+.article-frame { min-inline-size: 0; overflow-wrap: anywhere; }
+.article-banner {
+	max-inline-size: 42rem;
+	padding-block-end: clamp(1.4rem, 4vw, 2rem);
+	margin-block-end: clamp(1.25rem, 4vw, 2.5rem);
+	border-block-end: 1px solid color-mix(in srgb, var(--color-muted) 22%, transparent);
+}
+.article-columns { display: grid; gap: 1.75rem; max-inline-size: 42rem; }
+.article-main { min-inline-size: 0; }
+.article-copy {
+	font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+	max-inline-size: none;
+	font-size: clamp(1rem, .95rem + .22vw, 1.1rem);
+	line-height: 1.9;
+}
+.article-copy :is(h1, h2, h3, h4) { text-wrap: pretty; line-height: 1.38; }
+.article-copy :is(h1, h2) {
+	font-size: 1.4em;
+	margin-block: 1.8em .75em;
+	padding-block-end: .3em;
+	border-block-end: 1px solid color-mix(in srgb, var(--color-muted) 22%, transparent);
+}
+.article-copy > :first-child { margin-block-start: 0; }
+.article-copy a { text-underline-offset: .17em; }
+.article-copy :is(img, figure, .admonition, .notion-toggle) { border-radius: .65rem; }
+.article-copy blockquote {
+	background: color-mix(in srgb, var(--color-quote) 7%, transparent);
+	padding: .35rem 1rem;
+	font-style: normal;
+}
+.article-copy blockquote p::before, .article-copy blockquote p::after { content: none; }
+.article-copy table { display: block; overflow-x: auto; inline-size: 100%; }
+.article-copy :is(td, th) { min-inline-size: 6rem; padding-inline: .65rem; }
+.article-copy pre { overflow-x: auto; overflow-wrap: normal; }
+.article-copy .notion-toggle {
+	padding: .55rem .85rem;
+	margin-block: 1rem;
+	background: color-mix(in srgb, var(--color-muted) 7%, transparent);
+}
+.article-copy .notion-toggle summary { cursor: pointer; font-weight: 600; }
+.article-outline {
+	border: 1px solid color-mix(in srgb, var(--color-muted) 25%, transparent);
+	border-radius: .65rem;
+	padding: .75rem 1rem;
+}
+.article-outline summary { font-size: .95rem; }
+.article-outline nav { margin-block-start: .35rem; }
+.article-outline nav > ol { margin-block-start: 0; }
+@media (min-width: 80rem) {
+	.article-columns.with-outline {
+		grid-template-columns: minmax(0,42rem) minmax(0,15rem);
+		gap: 3rem;
+		max-inline-size: none;
+		align-items: start;
+	}
+	.article-outline {
+		position: sticky;
+		inset-block-start: 2rem;
+		grid-column: 2;
+		grid-row: 1;
+		max-block-size: calc(100vh - 4rem);
+		overflow: auto;
+	}
+	.article-main { grid-column: 1; grid-row: 1; }
+}

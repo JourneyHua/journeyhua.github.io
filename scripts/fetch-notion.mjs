@@ -125,7 +125,7 @@ async function notionFetch(path, { method = 'GET', body = null } = {}) {
 }
 
 // 取一个块的全部子块（含分页）；带子块的块再递归取一层子块（列表嵌套、引用、Toggle 用）。
-async function fetchBlocksRecursive(blockId, depth = 0) {
+async function fetchBlocksRecursive(blockId, depth = 0, maxDepth = 1) {
 	let blocks = [];
 	let cursor = null;
 	do {
@@ -135,12 +135,12 @@ async function fetchBlocksRecursive(blockId, depth = 0) {
 		blocks = blocks.concat(page.results);
 		cursor = page.has_more ? page.next_cursor : null;
 	} while (cursor);
-	if (depth < 1) {
+	if (depth < maxDepth) {
 		for (const b of blocks) {
 			if (b.has_children && !['table', 'child_page', 'child_database'].includes(b.type)) {
-				b.children = await fetchBlocksRecursive(b.id, depth + 1);
+				b.children = await fetchBlocksRecursive(b.id, depth + 1, maxDepth);
 			} else if (b.type === 'table') {
-				b.children = await fetchBlocksRecursive(b.id, depth + 1);
+				b.children = await fetchBlocksRecursive(b.id, depth + 1, maxDepth);
 			}
 		}
 	}
@@ -166,6 +166,16 @@ async function queryDatabase(databaseId) {
 		seen.add(cursor);
 	} while (cursor);
 	return results;
+}
+
+function parseHomePostLimit(value) {
+	const raw = String(value ?? '').trim();
+	if (!raw) return 5;
+	if (!/^(?:[1-9]|[1-4][0-9]|50)$/.test(raw)) {
+		console.warn('「首页文章篇数」须为 1–50 的整数，使用默认值 5');
+		return 5;
+	}
+	return Number(raw);
 }
 
 const DEFAULT_HOME_SECTIONS = [{"title":"精选项目","path":"/projects/"},{"title":"最新文章","path":"/posts/"}];
@@ -236,6 +246,7 @@ async function fetchFromNotion() {
 		homeIntro: textAfterHeading('首页介绍'),
 		projectsIntro: textAfterHeading('公开项目页介绍'),
 		projectsTitle: textAfterHeading('项目页标题').trim() || '公开项目',
+		homePostLimit: parseHomePostLimit(textAfterHeading('首页文章篇数')),
 		homeSections: readLinkedList(blocks, '首页栏目', ['/projects/', '/posts/'], DEFAULT_HOME_SECTIONS),
 		navigation: readLinkedList(blocks, '网站导航', ['/', '/about/', '/projects/', '/posts/']),
 		projects,
@@ -247,6 +258,7 @@ const content = hasKeys
 	? await fetchFromNotion()
 	: JSON.parse(readFileSync(jsonPath, 'utf8'));
 const { homeIntro, projectsIntro, navigation, projectsTitle = '公开项目', homeSections = DEFAULT_HOME_SECTIONS } = content;
+const homePostLimit = parseHomePostLimit(content.homePostLimit);
 if (!homeIntro?.trim() || !projectsIntro?.trim()) {
 	throw new Error('内容里没找到“首页介绍”或“公开项目页介绍”');
 }
@@ -310,7 +322,7 @@ for (const p of toGenerate) {
 }
 const articleBodies = new Map();
 for (const a of publicPosts) {
-	const blocks = await fetchBlocksRecursive(a.id);
+	const blocks = await fetchBlocksRecursive(a.id, 0, 6);
 	await imageStore.rewrite(blocks);
 	articleBodies.set(a.slug, blocksToMarkdown(blocks));
 }
@@ -318,7 +330,7 @@ console.log(`发布清单：项目 ${[...projectSlugs].join(', ')}；${hasKeys ?
 if (hasKeys) {
 	mkdirSync(dirname(jsonPath), { recursive: true });
 	const projects = toGenerate.map(({ coverFiles, ...p }) => ({ ...p, url: p.public ? p.url : '', releaseUrl: p.public ? p.releaseUrl : '' }));
-	writeFileSync(jsonPath, JSON.stringify({ homeIntro, projectsIntro, projectsTitle, homeSections, navigation, projects }, null, '\t') + '\n');
+	writeFileSync(jsonPath, JSON.stringify({ homeIntro, projectsIntro, projectsTitle, homeSections, homePostLimit, navigation, projects }, null, '\t') + '\n');
 }
 
 // ---------- GitHub 仓库真实建库日期（公开接口，无需认证） ----------
@@ -399,12 +411,18 @@ if (hasKeys) {
 		wantedPosts.add(`${slug}.md`);
 		const title = a.title.length > 60 ? a.title.slice(0, 57) + '...' : a.title;
 		if (a.title.length > 60) console.warn(`文章标题超 60 字已截断：${a.title}`);
-		const date = (a.date ?? a.createdTime ?? new Date().toISOString()).slice(0, 10);
+		const rawDate = a.date ?? a.createdTime ?? new Date().toISOString();
+		const withTime = Boolean(a.date && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(a.date));
+		// The API normally includes an offset. Interpret floating local times in the site timezone.
+		const date = withTime
+			? (/(?:Z|[+-]\d{2}:\d{2})$/.test(rawDate) ? rawDate : rawDate + '+08:00')
+			: rawDate.slice(0, 10);
 		const fm = [
 			'---',
 			`title: ${yamlSq(title)}`,
 			`description: ${yamlSq(a.summary)}`,
 			`publishDate: ${yamlSq(date)}`,
+			...(withTime ? ['publishTime: true'] : []),
 		];
 		if (a.tags.length) fm.push(`tags: [${a.tags.map((t) => yamlSq(t)).join(', ')}]`);
 		fm.push('---');
@@ -425,7 +443,7 @@ if (hasKeys) {
 
 // ---------- 生成首页 hero / 项目页 lead 用的 JSON ----------
 mkdirSync(dirname(siteContentPath), { recursive: true });
-writeFileSync(siteContentPath, JSON.stringify({ homeIntro, projectsIntro, projectsTitle, homeSections, navigation }, null, '\t') + '\n');
+writeFileSync(siteContentPath, JSON.stringify({ homeIntro, projectsIntro, projectsTitle, homeSections, homePostLimit, navigation }, null, '\t') + '\n');
 console.log(`已写入 ${siteContentPath}`);
 
 // ---------- CNAME（GitHub Pages 自定义域名） ----------

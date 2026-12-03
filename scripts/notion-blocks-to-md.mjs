@@ -26,17 +26,17 @@ const isList = (b) =>
 	b.type === 'bulleted_list_item' || b.type === 'numbered_list_item' || b.type === 'to_do';
 
 // 渲染一个块，返回行数组；带子块的（列表项、引用、Toggle、Callout）在后面追加缩进的子块。
-function renderBlock(block, renderChildren) {
+function renderBlock(block, renderChildren, depth) {
 	const b = block[block.type] ?? {};
 	switch (block.type) {
 		case 'paragraph':
 			return [richTextToMd(b.rich_text)];
 		case 'heading_1':
-			return [`# ${richTextToMd(b.rich_text)}`];
-		case 'heading_2':
 			return [`## ${richTextToMd(b.rich_text)}`];
-		case 'heading_3':
+		case 'heading_2':
 			return [`### ${richTextToMd(b.rich_text)}`];
+		case 'heading_3':
+			return [`#### ${richTextToMd(b.rich_text)}`];
 		case 'bulleted_list_item':
 			return [`- ${richTextToMd(b.rich_text)}`, ...renderChildren('  ')];
 		case 'numbered_list_item':
@@ -46,8 +46,12 @@ function renderBlock(block, renderChildren) {
 			return [`- [${b.checked ? 'x' : ' '}] ${richTextToMd(b.rich_text)}`, ...renderChildren('  ')];
 		case 'quote':
 			return [`> ${richTextToMd(b.rich_text)}`, ...renderChildren('> ')];
-		case 'code':
-			return ['```' + (b.language ?? ''), richTextToMd(b.rich_text), '```'];
+		case 'code': {
+			const source = (b.rich_text ?? []).map((t) => t.plain_text ?? '').join('');
+			const info = String(b.language ?? '').toLowerCase().replace(/^plain text$/, '').replace(/[^a-z0-9+.#-]/g, '');
+			const fence = '~'.repeat(Math.max(3, ...Array.from(source.matchAll(/~+/g), (run) => run[0].length + 1)));
+			return [fence + info, source, fence];
+		}
 		case 'divider':
 			return ['---'];
 		case 'image': {
@@ -57,13 +61,19 @@ function renderBlock(block, renderChildren) {
 		}
 		case 'callout': {
 			const icon = b.icon?.emoji ? `${b.icon.emoji} ` : '';
-			return [`> ${icon}${richTextToMd(b.rich_text)}`, ...renderChildren('> ')];
+			const fence = ':'.repeat(12 - depth);
+			return [fence + 'note[提示]', '', icon + richTextToMd(b.rich_text), '', ...renderChildren(''), '', fence];
 		}
-		case 'toggle':
-			return [`**${richTextToMd(b.rich_text)}**`, ...renderChildren('')];
+		case 'toggle': {
+			const fence = ':'.repeat(12 - depth);
+			const title = (b.rich_text ?? []).map((t) => t.plain_text ?? '').join('')
+				.replace(/\s+/g, ' ').replace(/[\\[\]]/g, '\\$&').trim() || '展开内容';
+			return [fence + 'notion-toggle[' + title + ']', '', ...renderChildren(''), '', fence];
+		}
 		case 'bookmark':
-		case 'embed': {
-			const url = b.url ?? '';
+		case 'embed':
+		case 'video': {
+			const url = b.url ?? b.external?.url ?? '';
 			const caption = richTextToMd(b.caption);
 			return url ? [`[${caption || url}](${url})`] : [];
 		}
@@ -73,7 +83,7 @@ function renderBlock(block, renderChildren) {
 			// 子块是 table_row，渲染成 Markdown 表格
 			const rows = (block.children ?? [])
 				.filter((c) => c.type === 'table_row')
-				.map((r) => `| ${r.table_row.cells.map((cell) => richTextToMd(cell)).join(' | ')} |`);
+				.map((r) => `| ${r.table_row.cells.map((cell) => richTextToMd(cell).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')).join(' | ')} |`);
 			if (rows.length === 0) return [];
 			const cols = (block.children?.[0]?.table_row?.cells?.length ?? 1);
 			rows.splice(1, 0, `| ${Array(cols).fill('---').join(' | ')} |`);
@@ -84,7 +94,7 @@ function renderBlock(block, renderChildren) {
 	}
 }
 
-export function blocksToMarkdown(blocks) {
+export function blocksToMarkdown(blocks, depth = 0) {
 	const chunks = [];
 	let listBuf = [];
 	const flushList = () => {
@@ -94,13 +104,12 @@ export function blocksToMarkdown(blocks) {
 		}
 	};
 	for (const block of blocks ?? []) {
-		const renderChildren = (indent) =>
-			(block.children ?? []).flatMap((child) => {
-				// 子块里再有列表时保持缩进；这里只展开一层，够文章用
-				const lines = renderBlock(child, () => []);
-				return lines.map((l) => (l ? indent + l : l));
-			});
-		const lines = renderBlock(block, renderChildren);
+		const renderChildren = (indent) => {
+			if (!block.children?.length || depth >= 6) return [];
+			const lines = blocksToMarkdown(block.children, depth + 1).trimEnd().split('\n');
+			return lines.map((line) => line || indent === '> ' ? indent + line : '');
+		};
+		const lines = renderBlock(block, renderChildren, depth);
 		if (lines.length === 0) continue;
 		if (isList(block)) {
 			listBuf.push(...lines);
@@ -110,5 +119,5 @@ export function blocksToMarkdown(blocks) {
 		}
 	}
 	flushList();
-	return chunks.join('\n\n').replace(/\n{3,}/g, '\n\n').trim() + '\n';
+	return chunks.join('\n\n').trim() + '\n';
 }

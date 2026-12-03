@@ -30,6 +30,7 @@ const post = defineCollection({
 				.string()
 				.or(z.date())
 				.transform((val) => new Date(val)),
+			publishTime: z.boolean().default(false),
 			updatedDate: z
 				.string()
 				.optional()

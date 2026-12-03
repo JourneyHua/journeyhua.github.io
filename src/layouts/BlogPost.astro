@@ -20,6 +20,7 @@ const readingTime: string = remarkPluginFrontmatter.readingTime;
 ---
 
 <BaseLayout
+	wide
 	meta={{
 		articleDate,
 		description,
@@ -27,14 +28,15 @@ const readingTime: string = remarkPluginFrontmatter.readingTime;
 		title,
 	}}
 >
-	<article class="grow break-words" data-pagefind-body>
-		<div id="blog-hero" class="mb-12"><Masthead content={post} readingTime={readingTime} /></div>
-		<div class="flex flex-col gap-10 lg:flex-row lg:items-start lg:justify-between">
+	<article class="article-frame" data-pagefind-body>
+		<header id="blog-hero" class="article-banner"><Masthead content={post} readingTime={readingTime} /></header>
+		<div class:list={["article-columns", { "with-outline": headings.length > 0 }]}>
 			{!!headings.length && <TOC headings={headings} />}
-			<div
-				class="prose prose-sm prose-headings:font-semibold prose-headings:text-accent-2 prose-headings:before:absolute prose-headings:before:-ms-4 prose-headings:before:text-muted prose-headings:hover:before:text-accent sm:prose-headings:before:content-['#'] sm:prose-th:before:content-none"
-			>
-				<slot />
+			<div class="article-main">
+				<div class="prose article-copy"><slot /></div>
+				<footer class="mt-12 border-t border-accent/15 pt-5">
+					<a class="cactus-link inline-flex min-h-11 items-center gap-2" href="/posts/"><span aria-hidden="true">←</span> 返回博客</a>
+				</footer>
 				<WebMentions />
 			</div>
 		</div>
@@ -44,7 +46,7 @@ const readingTime: string = remarkPluginFrontmatter.readingTime;
 		data-show="false"
 		id="to-top-btn"
 	>
-		<span class="sr-only">Back to top</span>
+		<span class="sr-only">回到顶部</span>
 		<svg
 			aria-hidden="true"
 			class="h-6 w-6"

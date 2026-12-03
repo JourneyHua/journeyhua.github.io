@@ -15,7 +15,9 @@ const featuredProjects = allProjects
 	.sort((a, b) => a.data.order - b.data.order);
 
 // 最新文章（首页展示最近 5 篇）
-const latestPosts = (await getAllPosts()).sort(collectionDateSort).slice(0, 5);
+const orderedPosts = (await getAllPosts()).sort(collectionDateSort);
+const latestPosts = orderedPosts.slice(0, siteContent.homePostLimit);
+const hasMorePosts = orderedPosts.length > latestPosts.length;
 ---
 
 <PageLayout meta={{ title: "首页" }}>
@@ -46,6 +48,11 @@ const latestPosts = (await getAllPosts()).sort(collectionDateSort).slice(0, 5);
 					<li><PostPreview post={p} withDesc /></li>
 				))}
 			</ul>
+			{hasMorePosts && (
+				<a href="/posts/" class="cactus-link mt-5 inline-flex min-h-11 items-center gap-2 text-sm font-medium">
+					更多文章 <span aria-hidden="true">→</span>
+				</a>
+			)}
 		</section>
 	))}
 </PageLayout>

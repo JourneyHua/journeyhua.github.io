@@ -25,6 +25,7 @@ export const siteConfig: SiteConfig = {
 	// Date.prototype.toLocaleDateString() parameters, found in src/utils/date.ts.
 	date: {
 		options: {
+			timeZone: "Asia/Shanghai",
 			day: "numeric",
 			month: "short",
 			year: "numeric",

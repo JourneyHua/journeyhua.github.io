@@ -1,0 +1,3 @@
+# Article views
+Deploy the separate Worker with Wrangler from this directory. In the Pages build, set `PUBLIC_POST_VIEWS_ENDPOINT` to its HTTPS origin. No Notion or GitHub credentials are used by this Worker. It accepts article slugs only from the site's generated public manifest. Password-protected posts and drafts are excluded. This is a page-view estimate, not unique people: repeat loads in the same tab session are read-only; platform rate limits reduce abuse. No IP is saved in the counter database and no cookies are sent.
+For local testing build Astro with `PUBLIC_POST_VIEWS_ENDPOINT=http://127.0.0.1:8787`, serve it at `http://127.0.0.1:4321`, and run `wrangler dev --var SITE_ORIGIN:http://127.0.0.1:4321`.

@@ -1,0 +1,37 @@
+---
+interface Props { slug: string }
+const { slug } = Astro.props;
+const endpoint = import.meta.env.PUBLIC_POST_VIEWS_ENDPOINT;
+---
+{endpoint && <span hidden data-post-views={slug} data-endpoint={endpoint} data-pagefind-ignore></span>}
+<script>
+	type PrerenderDocument = Document & { prerendering?: boolean };
+	async function showViews() {
+		const target = document.querySelector<HTMLElement>("[data-post-views]");
+		if (!target?.dataset.endpoint || !target.dataset.postViews) return;
+		const slug = target.dataset.postViews;
+		const key = "journeyhua:view:" + slug;
+		let counted = false;
+		try { counted = sessionStorage.getItem(key) === "1"; } catch { /* private mode */ }
+		try {
+			const url = new URL("/views/" + encodeURIComponent(slug), target.dataset.endpoint);
+			const response = await fetch(url, {
+				method: counted ? "GET" : "POST",
+				credentials: "omit",
+				referrerPolicy: "no-referrer",
+				signal: AbortSignal.timeout(5000),
+			});
+			if (!response.ok) return;
+			const { count } = await response.json();
+			if (!Number.isSafeInteger(count) || count < 0) return;
+			try { sessionStorage.setItem(key, "1"); } catch { /* private mode */ }
+			target.textContent = count.toLocaleString("zh-CN") + " 次阅读";
+			target.hidden = false;
+		} catch { /* Reading never depends on analytics. */ }
+	}
+	if ((document as PrerenderDocument).prerendering) {
+		document.addEventListener("prerenderingchange", showViews, { once: true });
+	} else {
+		void showViews();
+	}
+</script>

@@ -9,9 +9,11 @@ import type { SiteMeta } from "@/types";
 
 interface Props {
 	meta: SiteMeta;
+	wide?: boolean;
 }
 
 const {
+	wide = false,
 	meta: { articleDate, description = siteConfig.description, ogImage, title },
 } = Astro.props;
 ---
@@ -26,7 +28,7 @@ const {
 	>
 		<SkipLink />
 		<Header />
-		<main id="main">
+		<main id="main" class:list={[{ "xl:w-[min(60rem,calc(50vw+20rem))]": wide }]}>
 			<slot />
 		</main>
 		<Footer />

@@ -40,6 +40,16 @@ export function satteriAdmonitionsPlugin(): MdastPluginDefinition {
 		containerDirective(node) {
 			if (node.data !== undefined) return;
 			const admonitionType = node.name;
+			if (admonitionType === "notion-toggle") {
+				const first = node.children[0];
+				const hasLabel = first?.type === "paragraph" && first.data && "directiveLabel" in first.data;
+				const label = hasLabel ? mdastToString(first.children) : "展开内容";
+				if (hasLabel) node.children.shift();
+				return h("details", { class: "notion-toggle" }, [
+					h("summary", {}, [{ type: "text", value: label }]),
+					...node.children,
+				]);
+			}
 			if (!isAdmonition(admonitionType)) {
 				// Unrecognized ::: block — keep the content, drop the styling.
 				return h("div", {}, [...node.children]);

@@ -21,7 +21,7 @@ const { as: Tag = "div", post, withDesc = false } = Astro.props;
 			<h3 id={`latest-${post.id}`} class="text-base leading-snug font-semibold wrap-anywhere group-hover/post:text-accent group-hover/post:underline group-focus-visible/post:underline sm:text-lg">
 				{post.data.title}
 			</h3>
-			<FormattedDate class="text-muted mt-1.5 block text-xs leading-relaxed" date={post.data.publishDate} />
+			<FormattedDate class="text-muted mt-1.5 block text-xs leading-relaxed" date={post.data.publishDate} dateOnly />
 			{post.data.description && (
 				<p class="text-muted mt-2.5 text-sm leading-relaxed wrap-anywhere">
 					{post.data.description}
@@ -31,7 +31,7 @@ const { as: Tag = "div", post, withDesc = false } = Astro.props;
 	</article>
 ) : (
 	<>
-		<FormattedDate class="text-muted min-w-30 font-semibold" date={post.data.publishDate} />
+		<FormattedDate class="text-muted min-w-30 font-semibold" date={post.data.publishDate} withTime={post.data.publishTime} dateOnly={!post.data.publishTime} />
 		<Tag>
 			{post.data.draft && <span class="text-red-500">(Draft) </span>}
 			<a class="cactus-link" href={`/posts/${post.id}/`}>{post.data.title}</a>
