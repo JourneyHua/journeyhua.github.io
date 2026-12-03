@@ -6,7 +6,7 @@ const escape = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','
 const plain = (a) => (a ?? []).map(x => x.plain_text ?? '').join('');
 const headers = {
  'Content-Type':'text/html; charset=utf-8','Cache-Control':'private, no-store, max-age=0',
- 'X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer',
+ 'X-Robots-Tag':'noindex, nofollow, noarchive','X-Content-Type-Options':'nosniff','Referrer-Policy':'same-origin',
  'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'",
 };
 function html(content, status = 200, extra = {}) {
@@ -39,7 +39,7 @@ async function notion(env, path, body) {
  const res=await fetch('https://api.notion.com/v1'+path,{
   ...(body ? {method:'POST',body:JSON.stringify(body)} : {}),
   headers:{Authorization:'Bearer '+env.NOTION_READER_TOKEN,'Content-Type':'application/json','Notion-Version':'2025-09-03'},
-  redirect:'error',signal:AbortSignal.timeout(6000),
+  redirect:'manual',signal:AbortSignal.timeout(6000),
  });
  if(!res.ok)throw Error('notion unavailable');
  return JSON.parse(new TextDecoder().decode(await bytesAtMost(res.body,512*1024)));
@@ -103,7 +103,7 @@ async function privateImage(block,budget) {
  budget.images++;
  try{
   const cap=Math.min(1024*1024,4*1024*1024-budget.media);
-  const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(4500)});
+  const res=await fetch(url,{redirect:'manual',signal:AbortSignal.timeout(4500)});
   if(!res.ok || Number(res.headers.get('content-length'))>cap)return '<p>此图片无法安全显示。</p>';
   const data=await bytesAtMost(res.body,cap);
   const type=imageType(data);
