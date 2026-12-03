@@ -24,8 +24,8 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      # 注意：package-lock.json 未进仓库（连接器单次调用传不了 132KB 的文件），
-      # 所以这里用 npm install 而不是 npm ci；站点只有一个依赖 astro，影响可控。
+      # 注意：package-lock.json 未进仓库（连接器单次调用传不了 197KB 的文件），
+      # 所以这里用 npm install 而不是 npm ci。
       - name: Install dependencies
         run: npm install
       - name: Fetch content from Notion
