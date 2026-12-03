@@ -1,0 +1,33 @@
+---
+import type { CollectionEntry } from "astro:content";
+import type { HTMLTag, Polymorphic } from "astro/types";
+import FormattedDate from "@/components/FormattedDate.astro";
+
+type Props<Tag extends HTMLTag> = Polymorphic<{ as: Tag }> & {
+	project: CollectionEntry<"project">;
+	withDesc?: boolean;
+};
+
+const { as: Tag = "div", project, withDesc = false } = Astro.props;
+const isPublic = project.data.public && project.data.url;
+---
+
+<FormattedDate class="text-muted min-w-30 font-semibold" date={project.data.publishDate} />
+<Tag>
+	{
+		isPublic ? (
+			<a class="cactus-link" href={project.data.url} rel="noreferrer" target="_blank">
+				{project.data.title}
+			</a>
+		) : (
+			<span>
+				{project.data.title}
+				<span class="ms-2 rounded-full border border-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent">
+					私有
+				</span>
+			</span>
+		)
+	}
+	<span class="text-muted ms-2 text-sm">{project.data.stack}</span>
+	{withDesc && <q class="mt-1 block line-clamp-3 italic">{project.data.description}</q>}
+</Tag>
