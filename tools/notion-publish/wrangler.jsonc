@@ -1,0 +1,26 @@
+{
+  "name": "journeyhua-notion-publish",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "PUBLISH_ENABLED": "false"
+  },
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "PUBLISH_QUEUE",
+        "class_name": "PublishQueue"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "PublishQueue"
+      ]
+    }
+  ]
+}
