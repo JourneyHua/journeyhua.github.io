@@ -23,7 +23,7 @@ const { as: Tag = "div", post, withDesc = false } = Astro.props;
 			</h3>
 			<FormattedDate class="text-muted mt-1.5 block text-xs leading-relaxed" date={post.data.publishDate} />
 			{post.data.description && (
-				<p class="text-muted mt-2.5 max-w-prose text-sm leading-relaxed wrap-anywhere">
+				<p class="text-muted mt-2.5 text-sm leading-relaxed wrap-anywhere">
 					{post.data.description}
 				</p>
 			)}
