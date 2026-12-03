@@ -11,11 +11,30 @@ type Props<Tag extends HTMLTag> = Polymorphic<{ as: Tag }> & {
 const { as: Tag = "div", post, withDesc = false } = Astro.props;
 ---
 
-<FormattedDate class="text-muted min-w-30 font-semibold" date={post.data.publishDate} />
-<Tag>
-	{post.data.draft && <span class="text-red-500">(Draft) </span>}
-	<a class="cactus-link" href={`/posts/${post.id}/`}>
-		{post.data.title}
-	</a>
-</Tag>
-{withDesc && <q class="line-clamp-3 italic">{post.data.description}</q>}
+{withDesc ? (
+	<article class="min-w-0">
+		<a
+			class="group/post block rounded-lg px-3 py-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:px-4 sm:py-5"
+			href={`/posts/${post.id}/`}
+			aria-labelledby={`latest-${post.id}`}
+		>
+			<h3 id={`latest-${post.id}`} class="text-base leading-snug font-semibold wrap-anywhere group-hover/post:text-accent group-hover/post:underline group-focus-visible/post:underline sm:text-lg">
+				{post.data.title}
+			</h3>
+			<FormattedDate class="text-muted mt-1.5 block text-xs leading-relaxed" date={post.data.publishDate} />
+			{post.data.description && (
+				<p class="text-muted mt-2.5 max-w-prose text-sm leading-relaxed wrap-anywhere">
+					{post.data.description}
+				</p>
+			)}
+		</a>
+	</article>
+) : (
+	<>
+		<FormattedDate class="text-muted min-w-30 font-semibold" date={post.data.publishDate} />
+		<Tag>
+			{post.data.draft && <span class="text-red-500">(Draft) </span>}
+			<a class="cactus-link" href={`/posts/${post.id}/`}>{post.data.title}</a>
+		</Tag>
+	</>
+)}

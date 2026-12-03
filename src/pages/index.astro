@@ -41,9 +41,9 @@ const latestPosts = (await getAllPosts()).sort(collectionDateSort).slice(0, 5);
 	) : path === "/posts/" && latestPosts.length > 0 && (
 		<section class="mt-16">
 			<h2 class="title text-accent mb-6 text-xl"><a href={path}>{title}</a></h2>
-			<ul class="space-y-4" role="list">
+			<ul class="divide-y divide-accent/15 rounded-lg border border-accent/20" role="list">
 				{latestPosts.map((p) => (
-					<li class="grid gap-1 sm:grid-cols-[auto_1fr]"><PostPreview post={p} withDesc /></li>
+					<li><PostPreview post={p} withDesc /></li>
 				))}
 			</ul>
 		</section>
