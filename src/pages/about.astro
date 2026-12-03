@@ -1,0 +1,24 @@
+---
+import PageLayout from "@/layouts/Base.astro";
+
+const meta = {
+	description: "关于 JourneyHua",
+	title: "关于",
+};
+---
+
+<PageLayout meta={meta}>
+	<h1 class="title mb-12">关于</h1>
+	<div class="prose prose-sm prose-cactus max-w-none">
+		<p>JourneyHua，写点自己用的小工具，顺手把它们放在这里。</p>
+		<p>
+			联系：<a class="cactus-link" href="mailto:journeyhua@qq.com">journeyhua@qq.com</a>
+			· GitHub：<a
+				class="cactus-link"
+				href="https://github.com/JourneyHua"
+				rel="noreferrer"
+				target="_blank">JourneyHua</a
+			>
+		</p>
+	</div>
+</PageLayout>
