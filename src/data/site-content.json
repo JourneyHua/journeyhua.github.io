@@ -1,4 +1,22 @@
 {
 	"homeIntro": "写点自己用的小工具，顺手把它们放在这里。",
-	"projectsIntro": "开源在 GitHub 上的项目，点卡片标题进仓库。"
+	"projectsIntro": "开源在 GitHub 上的项目，点卡片标题进仓库。",
+	"navigation": [
+		{
+			"path": "/",
+			"title": "首页"
+		},
+		{
+			"path": "/about/",
+			"title": "关于"
+		},
+		{
+			"path": "/projects/",
+			"title": "项目"
+		},
+		{
+			"path": "/posts/",
+			"title": "博客"
+		}
+	]
 }

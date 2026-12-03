@@ -1,5 +1,5 @@
 import type { AstroExpressiveCodeOptions } from "astro-expressive-code";
-import navigation from "@/data/navigation.json";
+import siteContent from "@/data/site-content.json";
 import type { SiteConfig } from "@/types";
 
 export const siteConfig: SiteConfig = {
@@ -33,7 +33,7 @@ export const siteConfig: SiteConfig = {
 };
 
 // Header (desktop and mobile) and footer share the same ordered list.
-export const menuLinks: readonly { path: string; title: string }[] = navigation;
+export const menuLinks: readonly { path: string; title: string }[] = siteContent.navigation;
 
 // https://expressive-code.com/reference/configuration/
 export const expressiveCodeOptions: AstroExpressiveCodeOptions = {

@@ -22,9 +22,15 @@ const article = (id, slug, { status = '已发布', type = '文章', password = '
 	},
 });
 const block = (type, value) => ({ type, [type]: { rich_text: text(value) } });
+const navLink = ({ title, path }) => ({
+	type: 'bulleted_list_item',
+	bulleted_list_item: { rich_text: [{ plain_text: title, href: new URL(path, 'https://io.ihua.run').href }] },
+});
 const page = (results, next_cursor = null) => ({ results, has_more: Boolean(next_cursor), next_cursor });
 
-function fixture(t, { articles = [article('first', 'first')], second = [article('second', 'second')], childName = '文章', explicitId = false, retainMissing = false, failBody = false, media = null } = {}) {
+function fixture(t, { articles = [article('first', 'first')], second = [article('second', 'second')], childName = '文章', explicitId = false, retainMissing = false, failBody = false, media = null, cover = false, navigation = [
+	{ title: '首页', path: '/' }, { title: '项目', path: '/projects/' },
+] } = {}) {
 	const root = mkdtempSync(join(tmpdir(), 'notion-sync-test-'));
 	t.after(() => rmSync(root, { recursive: true, force: true }));
 	for (const dir of ['scripts', 'public', 'src/data', 'content/posts']) mkdirSync(join(root, dir), { recursive: true });
@@ -40,9 +46,17 @@ function fixture(t, { articles = [article('first', 'first')], second = [article(
 		'/v1/blocks/home/children': page([
 			block('heading_2', '首页介绍'), block('paragraph', '首页正文'),
 			block('heading_2', '公开项目页介绍'), block('paragraph', '项目正文'),
+			block('heading_2', '网站导航'), ...navigation.map(navLink),
 			{ id: 'articles', type: 'child_database', child_database: { title: childName } },
 		]),
 	};
+	if (cover) {
+		const [publicRow, draftRow] = responses['/v1/databases/projects/query'][''].results;
+		publicRow.properties['封面'] = { files: [
+			{ type: 'file', file: { url: 'https://s3.us-west-2.amazonaws.com/secure.notion-static.com/sample.png?temporary=test-signature' } },
+		] };
+		draftRow.properties['封面'] = { files: [{ type: 'external', external: { url: 'https://example.com/private.png' } }] };
+	}
 	if (media) {
 		const mediaBlock = (url, type = 'file') => ({ type: 'image', image: { type, [type]: { url }, caption: text('sample image') } });
 		const image = mediaBlock(media.url ?? 'https://s3.us-west-2.amazonaws.com/secure.notion-static.com/sample.png?temporary=test-signature');
@@ -140,5 +154,29 @@ for (const [name, media, expected] of [
 		assert.doesNotMatch(result.stderr, /test-signature/);
 		assert.equal(read('content/posts/old.md'), 'old publication');
 		assert.deepEqual(readdirSync(join(root, 'public/notion-media')), ['0'.repeat(64) + '.png']);
+	});
+}
+
+test('takes navigation labels and order from Notion and uses the same image asset for posts and project covers', (t) => {
+	const navigation = [{ title: '作品', path: '/projects/' }, { title: '主页', path: '/' }];
+	const { root, result, read } = fixture(t, { navigation, cover: true, media: {} });
+	assert.equal(result.status, 0, result.stderr);
+	assert.deepEqual(JSON.parse(read('src/data/site-content.json')).navigation, navigation);
+	const names = readdirSync(join(root, 'public/notion-media'));
+	assert.equal(names.length, 1);
+	assert.ok(read('content/projects/published.md').includes("cover: '/notion-media/" + names[0] + "'"));
+	assert.doesNotMatch(read('src/data/notion-content.json'), /test-signature|private.png|coverFiles/);
+	assert.equal(existsSync(join(root, 'content/projects/draft-card.md')), false);
+});
+for (const navigation of [
+	[],
+	[{ title: '替代链接', path: 'https://example.com/' }],
+	[{ title: '首页', path: '/' }, { title: '重复', path: '/' }],
+]) {
+	test('rejects empty, external or duplicate Notion links before writing', (t) => {
+		const { result, read } = fixture(t, { navigation });
+		assert.notEqual(result.status, 0);
+		assert.match(result.stderr, /网站导航/);
+		assert.equal(read('src/data/notion-content.json'), '{"before":true}');
 	});
 }

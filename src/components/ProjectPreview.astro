@@ -6,7 +6,7 @@ interface Props {
 }
 
 const { project } = Astro.props;
-const { title, description, stack, url, public: isPublic } = project.data;
+const { title, description, stack, url, cover, public: isPublic } = project.data;
 const repo = isPublic && url ? url : undefined;
 const showcase = repo === "https://github.com/JourneyHua/7zipContext" ? "archive"
 	: repo === "https://github.com/JourneyHua/shengku-dist" ? "music"
@@ -15,38 +15,42 @@ const hasReleaseLink = showcase === "archive" || showcase === "music";
 const name = showcase === "music" ? "声库 · Shengku" : title;
 ---
 <article class="project-card flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-accent/25">
-	<div data-project-cover={showcase} class="flex h-28 items-center justify-center border-b border-accent/15 bg-accent/8" aria-hidden="true">
-		<svg class="h-18 w-32 text-accent" viewBox="0 0 144 72" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-			{showcase === "archive" ? (
-				<>
-					<rect x="19" y="7" width="60" height="47" rx="7" opacity=".55"/>
-					<path d="M28 19h12m-12 8h26m-26 9h16"/>
-					<rect x="63" y="23" width="62" height="42" rx="7" fill="var(--color-bg)"/>
-					<path d="M75 35h25m-25 9h38m-38 9h18"/>
-					<path d="m103 54 5 5 8-9" stroke-width="2"/>
-				</>
-			) : showcase === "music" ? (
-				<>
-					<rect x="17" y="10" width="110" height="52" rx="8"/>
-					<circle cx="46" cy="36" r="14"/><circle cx="46" cy="36" r="3"/>
-					<path d="M72 25h34m-34 11h44m-44 11h25"/>
-					<path d="M109 47h7" opacity=".45"/>
-				</>
-			) : showcase === "windows" ? (
-				<>
-					<rect x="19" y="9" width="106" height="54" rx="8"/>
-					<path d="M19 22h106m-96-6h2m4 0h2m4 0h2" opacity=".55"/>
-					<rect x="32" y="32" width="25" height="20" rx="2"/>
-					<path d="M44.5 32v20M32 42h25M69 35h34m-34 7h22m-22 7h15"/>
-					<path d="m96 49 5 5 11-12" stroke-width="2"/>
-				</>
-			) : (
-				<>
-					<rect x="28" y="13" width="88" height="46" rx="8"/>
-					<path d="m59 30-9 6 9 6m26-12 9 6-9 6m-10-15-6 18"/>
-				</>
-			)}
-		</svg>
+	<div data-project-cover={cover ? "notion" : showcase} class="flex h-28 items-center justify-center border-b border-accent/15 bg-accent/8" aria-hidden="true">
+		{cover ? (
+			<img src={cover} alt="" class="h-full w-full object-cover" loading="lazy" decoding="async" />
+		) : (
+			<svg class="h-18 w-32 text-accent" viewBox="0 0 144 72" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+				{showcase === "archive" ? (
+					<>
+						<rect x="19" y="7" width="60" height="47" rx="7" opacity=".55"/>
+						<path d="M28 19h12m-12 8h26m-26 9h16"/>
+						<rect x="63" y="23" width="62" height="42" rx="7" fill="var(--color-bg)"/>
+						<path d="M75 35h25m-25 9h38m-38 9h18"/>
+						<path d="m103 54 5 5 8-9" stroke-width="2"/>
+					</>
+				) : showcase === "music" ? (
+					<>
+						<rect x="17" y="10" width="110" height="52" rx="8"/>
+						<circle cx="46" cy="36" r="14"/><circle cx="46" cy="36" r="3"/>
+						<path d="M72 25h34m-34 11h44m-44 11h25"/>
+						<path d="M109 47h7" opacity=".45"/>
+					</>
+				) : showcase === "windows" ? (
+					<>
+						<rect x="19" y="9" width="106" height="54" rx="8"/>
+						<path d="M19 22h106m-96-6h2m4 0h2m4 0h2" opacity=".55"/>
+						<rect x="32" y="32" width="25" height="20" rx="2"/>
+						<path d="M44.5 32v20M32 42h25M69 35h34m-34 7h22m-22 7h15"/>
+						<path d="m96 49 5 5 11-12" stroke-width="2"/>
+					</>
+				) : (
+					<>
+						<rect x="28" y="13" width="88" height="46" rx="8"/>
+						<path d="m59 30-9 6 9 6m26-12 9 6-9 6m-10-15-6 18"/>
+					</>
+				)}
+			</svg>
+		)}
 	</div>
 	<div class="flex flex-1 flex-col gap-3 p-4 sm:p-5">
 		<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
