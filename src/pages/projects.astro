@@ -1,27 +1,31 @@
 ---
-import Base from '../layouts/Base.astro';
-import content from '../data/notion-content.json';
+import { type CollectionEntry, getCollection } from "astro:content";
+import ProjectPreview from "@/components/ProjectPreview.astro";
+import siteContent from "@/data/site-content.json";
+import PageLayout from "@/layouts/Base.astro";
 
-const publicProjects = content.projects.filter((project) => project.public);
+// 只列公开项目（首页精选里含私有项目，这里不列）
+const allProjects = (await getCollection("project")) as CollectionEntry<"project">[];
+const publicProjects = allProjects
+	.filter((p) => p.data.public)
+	.sort((a, b) => a.data.order - b.data.order);
+
+const meta = {
+	description: siteContent.projectsIntro,
+	title: "公开项目",
+};
 ---
 
-<Base title="公开项目 · Journey">
-	<h1>公开项目</h1>
-	<p class="lead">{content.projectsIntro}</p>
-
-	<div class="cards">
+<PageLayout meta={meta}>
+	<h1 class="title mb-12">公开项目</h1>
+	<p class="mb-12">{siteContent.projectsIntro}</p>
+	<ul class="space-y-4" role="list">
 		{
-			publicProjects.map((project) => (
-				<article class="card">
-					<h3>
-						<a href={project.url}>{project.name}</a>
-					</h3>
-					<p>{project.description}</p>
-					<div class="meta">
-						<span>{project.stack}</span>
-					</div>
-				</article>
+			publicProjects.map((p) => (
+				<li class="grid gap-1 sm:grid-cols-[auto_1fr]">
+					<ProjectPreview project={p} withDesc />
+				</li>
 			))
 		}
-	</div>
-</Base>
+	</ul>
+</PageLayout>
