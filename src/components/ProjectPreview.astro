@@ -1,33 +1,51 @@
 ---
 import type { CollectionEntry } from "astro:content";
-import type { HTMLTag, Polymorphic } from "astro/types";
-import FormattedDate from "@/components/FormattedDate.astro";
 
-type Props<Tag extends HTMLTag> = Polymorphic<{ as: Tag }> & {
+interface Props {
 	project: CollectionEntry<"project">;
-	withDesc?: boolean;
-};
+}
 
-const { as: Tag = "div", project, withDesc = false } = Astro.props;
-const isPublic = project.data.public && project.data.url;
+const { project } = Astro.props;
+const { title, description, stack, url, public: isPublic } = project.data;
+const repo = isPublic && url ? url : undefined;
+const showcase = repo === "https://github.com/JourneyHua/7zipContext" ? "archive"
+	: repo === "https://github.com/JourneyHua/shengku-dist" ? "music" : null;
+const name = showcase === "music" ? "声库 · Shengku" : title;
 ---
-
-<FormattedDate class="text-muted min-w-30 font-semibold" date={project.data.publishDate} />
-<Tag>
-	{
-		isPublic ? (
-			<a class="cactus-link" href={project.data.url} rel="noreferrer" target="_blank">
-				{project.data.title}
-			</a>
-		) : (
-			<span>
-				{project.data.title}
-				<span class="ms-2 rounded-full border border-accent px-2 py-0.5 align-middle text-xs font-semibold text-accent">
-					私有
-				</span>
-			</span>
-		)
-	}
-	<span class="text-muted ms-2 text-sm">{project.data.stack}</span>
-	{withDesc && <q class="mt-1 block line-clamp-3 italic">{project.data.description}</q>}
-</Tag>
+<article class="project-card flex h-full min-w-0 flex-col overflow-hidden rounded-xl border border-accent/25">
+	{showcase && (
+		<div class="flex h-28 items-center justify-center border-b border-accent/15 bg-accent/8" aria-hidden="true">
+			<svg class="h-18 w-32 text-accent" viewBox="0 0 144 72" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+				{showcase === "archive" ? (
+					<>
+						<rect x="19" y="7" width="60" height="47" rx="7" opacity=".55"/>
+						<path d="M28 19h12m-12 8h26m-26 9h16"/>
+						<rect x="63" y="23" width="62" height="42" rx="7" fill="var(--color-bg)"/>
+						<path d="M75 35h25m-25 9h38m-38 9h18"/>
+						<path d="m103 54 5 5 8-9" stroke-width="2"/>
+					</>
+				) : (
+					<>
+						<rect x="17" y="10" width="110" height="52" rx="8"/>
+						<circle cx="46" cy="36" r="14"/><circle cx="46" cy="36" r="3"/>
+						<path d="M72 25h34m-34 11h44m-44 11h25"/>
+						<path d="M109 47h7" opacity=".45"/>
+					</>
+				)}
+			</svg>
+		</div>
+	)}
+	<div class="flex flex-1 flex-col gap-3 p-4 sm:p-5">
+		<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+			<h3 class="title text-lg">{name}</h3>
+			{stack && <span class="text-muted text-xs">{stack}</span>}
+		</div>
+		{description && <p class="text-sm leading-relaxed">{description}</p>}
+		{repo ? (
+			<div class="mt-auto flex flex-wrap gap-x-4 gap-y-1 pt-2 text-sm">
+				{showcase && <a class="cactus-link font-semibold" href={repo + "/releases"} aria-label={name + " 下载与版本说明"}>下载与版本说明</a>}
+				<a class="cactus-link" href={repo} aria-label={name + " GitHub 项目页"}>GitHub 项目页</a>
+			</div>
+		) : <span class="text-muted text-xs">源码未公开</span>}
+	</div>
+</article>

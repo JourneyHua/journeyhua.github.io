@@ -23,3 +23,10 @@ pnpm-debug.log*
 *.pem
 .cache
 .astro
+
+# Generated from published Notion article images
+/public/notion-media/
+
+# Verified Cactus resources restored by prebuild
+/public/social-card.png
+/src/assets/roboto-mono-*.ttf

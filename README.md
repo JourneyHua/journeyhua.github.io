@@ -1,7 +1,12 @@
-# JourneyHua 个人站 — Astro Cactus 预览分支
+# JourneyHua 个人站
 
-这是 `journeyhua.github.io` 的 `cactus-preview` 分支：用 Astro Cactus 主题（chrismwilliams/astro-theme-cactus，MIT）搭的个人站预览，内容来自 Notion（构建时拉取，无密钥时用已提交的 JSON 兜底）。
+正式站：[io.ihua.run](https://io.ihua.run/)。使用 Astro Cactus 构建并发布到 GitHub Pages；内容在 Notion 的「个人站内容」页维护。
 
-- 本地构建：`npm install && npm run build`
-- 详情见 [PREVIEW.md](PREVIEW.md)
-- 线上站（master / io.ihua.run）不受影响；合 master 前需通过 GitHub 网页上传 `.github/workflows/deploy.yml`（API 写 workflows 目录会被拒）。
+```sh
+npm ci
+node --test scripts/fetch-notion.test.mjs
+npm run build
+npm run preview
+```
+
+本地未设置 Notion 密钥时使用仓库内的内容快照。正式部署只拉取一次 Notion，缺少正式同步配置会中止部署。文章、项目和图片的发布规则见 [NOTION-PUBLISHING.md](NOTION-PUBLISHING.md)。早期主题选型见 [PREVIEW.md](PREVIEW.md)，不作为当前部署说明。

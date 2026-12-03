@@ -3,32 +3,25 @@
 // 没有时用已提交的 src/data/notion-content.json 做兜底（本地构建、Vercel 预览都靠它），
 // 保证无密钥环境下构建也能通过。
 //
-// 生成内容：
-//   - content/projects/*.md：精选 ∪ 公开的项目（frontmatter 带 public/featured/order/publishDate，公开的带 url）
-//   - content/posts/*.md：文章库里 类型=文章 且 状态=已发布 的文章（frontmatter 带 publishDate/tags/description，正文由 Notion 块转 Markdown）
-//   - src/data/site-content.json：首页 hero 和项目页 lead 用的两段介绍
-// 不改其它主题文件。
-//
-// 项目库（NotionNext 式结构）：名称 / 摘要 / 标签（多选）/ 链接 / 状态（已发布/草稿/隐藏）/ 精选 / 日期 / slug / 排序
-//   兼容旧列名：介绍→摘要、公开（勾选）→状态、技术栈（文本）→标签；旧库没迁完也能读。
-//   状态语义：已发布=上 /projects；草稿=不上 /projects，精选的仍在首页；隐藏=完全不上站。
-// 文章库（NotionNext 10 列）：标题 / 类型（文章/页面）/ 状态（已发布/草稿/隐藏）/ 摘要 / slug / 分类 / 日期 / 标签 / 图标 / 密码
-//   文章库是「个人站内容」页下的子数据库，脚本从页面子块里发现它，不用再加密钥。
-//   类型=页面 的行暂时跳过（以后可接单页）；只有 类型=文章 且 状态=已发布 的才生成。
-//
-// 改动顺序注意：先提交这个脚本（它新旧列名都认），再改 Notion 库结构；反过来会让
-// 中间一次自动部署把项目全刷掉。无密钥时文章不生成不删除，只动项目（靠 JSON 兜底）。
+// 项目：已发布 = 公开仓库项目；公开展示 = 可公开介绍但不链接仓库；
+// 精选只控制已准许展示的项目是否上首页，草稿/隐藏永不进入产物。
+// 文章：仅已发布的文章生成静态页；设置「密码」不是访问控制，构建会拒绝发布该行。
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { blocksToMarkdown } from './notion-blocks-to-md.mjs';
+import { createNotionImageStore } from './notion-image-store.mjs';
 
 const NOTION_API = 'https://api.notion.com/v1';
 const NOTION_VERSION = '2022-06-28';
 const GITHUB_OWNER = 'JourneyHua';
 
-const { NOTION_API_KEY, NOTION_PAGE_ID, NOTION_DATABASE_ID } = process.env;
-const hasKeys = Boolean(NOTION_API_KEY && NOTION_PAGE_ID && NOTION_DATABASE_ID);
+const { NOTION_API_KEY, NOTION_PAGE_ID, NOTION_DATABASE_ID, NOTION_ARTICLES_DATABASE_ID } = process.env;
+const requiredKeys = [NOTION_API_KEY, NOTION_PAGE_ID, NOTION_DATABASE_ID];
+const hasKeys = requiredKeys.every(Boolean);
+if (!hasKeys && (requiredKeys.some(Boolean) || NOTION_ARTICLES_DATABASE_ID)) {
+	throw new Error('Notion 配置不完整；请提供全部必填环境变量，或全部留空以使用本地快照');
+}
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const jsonPath = join(root, 'src', 'data', 'notion-content.json');
@@ -57,6 +50,8 @@ const SLUGS = {
 	'shengku-dist': 'shengku-dist',
 };
 const repoOf = (p) => p.url.split('/').filter(Boolean).pop();
+const isShowcase = (p) => p.status === '公开展示';
+const isPublishableProject = (p) => p.public || isShowcase(p);
 const slugOfProject = (p) =>
 	SLUGS[p.name] ?? repoOf(p)?.toLowerCase() ?? slugify(p.name) ?? 'project';
 
@@ -97,13 +92,14 @@ function normalizeArticle(row) {
 	return {
 		id: row.id,
 		title: plainText(p['标题']?.title),
-		type: p['类型']?.select?.name ?? '文章',
+		type: p['类型']?.select?.name ?? '',
 		status: p['状态']?.select?.name ?? '草稿',
 		summary: plainText(p['摘要']?.rich_text),
 		slug: plainText(p['slug']?.rich_text),
 		category: p['分类']?.select?.name ?? '',
 		date: p['日期']?.date?.start ?? null,
 		tags: p['标签']?.multi_select?.map((t) => t.name) ?? [],
+		hasPassword: Boolean(plainText(p['密码']?.rich_text).trim()),
 		createdTime: row.created_time,
 	};
 }
@@ -146,12 +142,29 @@ async function fetchBlocksRecursive(blockId, depth = 0) {
 	return blocks;
 }
 
+async function queryDatabase(databaseId) {
+	const results = [];
+	const seen = new Set();
+	let cursor;
+	do {
+		const page = await notionFetch(`/databases/${databaseId}/query`, {
+			method: 'POST',
+			body: { page_size: 100, ...(cursor ? { start_cursor: cursor } : {}) },
+		});
+		if (!Array.isArray(page.results) || typeof page.has_more !== 'boolean') {
+			throw new Error('Notion 数据库返回格式异常，取消生成');
+		}
+		results.push(...page.results);
+		if (!page.has_more) break;
+		cursor = page.next_cursor;
+		if (!cursor || seen.has(cursor)) throw new Error('Notion 数据库分页游标缺失或重复');
+		seen.add(cursor);
+	} while (cursor);
+	return results;
+}
+
 async function fetchFromNotion() {
-	const db = await notionFetch(`/databases/${NOTION_DATABASE_ID}/query`, {
-		method: 'POST',
-		body: { page_size: 100 },
-	});
-	const projects = db.results.map(normalizeProject).filter((p) => p.name && p.status !== '隐藏');
+	const projects = (await queryDatabase(NOTION_DATABASE_ID)).map(normalizeProject);
 	const blocks = await fetchBlocksRecursive(NOTION_PAGE_ID);
 	const textAfterHeading = (heading) => {
 		const i = blocks.findIndex(
@@ -161,21 +174,20 @@ async function fetchFromNotion() {
 		const next = blocks[i + 1];
 		return next?.type === 'paragraph' ? plainText(next.paragraph?.rich_text) : '';
 	};
-	// 文章库：内容页下的子数据库，标题为「文章」
-	const articlesDb = blocks.find(
+	const articleCandidates = blocks.filter(
 		(b) => b.type === 'child_database' && b.child_database?.title === '文章',
 	);
-	let articles = [];
-	if (articlesDb) {
-		const adb = await notionFetch(`/databases/${articlesDb.id}/query`, {
-			method: 'POST',
-			body: { page_size: 100 },
-		});
-		articles = adb.results.map(normalizeArticle).filter((a) => a.title);
-		console.log(`文章库 ${articlesDb.id}：${articles.length} 篇`);
-	} else {
-		console.log('内容页下没找到「文章」子数据库，跳过文章生成');
+	const articleDatabaseId = NOTION_ARTICLES_DATABASE_ID || (
+		articleCandidates.length === 1 ? articleCandidates[0].id : null
+	);
+	if (!articleDatabaseId) {
+		throw new Error('未找到唯一「文章」库；请检查库名称，或配置 NOTION_ARTICLES_DATABASE_ID');
 	}
+	const articleRows = await queryDatabase(articleDatabaseId);
+	if (articleRows.some(({ properties }) => !properties?.['标题']?.title || !properties?.['状态'] || !properties?.['类型'])) {
+		throw new Error('文章库字段不匹配，需包含「标题」「状态」「类型」，取消发布');
+	}
+	const articles = articleRows.map(normalizeArticle);
 	return {
 		homeIntro: textAfterHeading('首页介绍'),
 		projectsIntro: textAfterHeading('公开项目页介绍'),
@@ -184,39 +196,69 @@ async function fetchFromNotion() {
 	};
 }
 
-let content;
-let articles = [];
-if (hasKeys) {
-	content = await fetchFromNotion();
-	articles = content.articles ?? [];
-	mkdirSync(dirname(jsonPath), { recursive: true });
-	writeFileSync(
-		jsonPath,
-		JSON.stringify(
-			{ homeIntro: content.homeIntro, projectsIntro: content.projectsIntro, projects: content.projects },
-			null,
-			'\t',
-		) + '\n',
-	);
-	console.log(`已从 Notion 拉取并写入 ${jsonPath}：${content.projects.length} 个项目，${articles.length} 篇文章`);
-} else {
-	if (!existsSync(jsonPath)) {
-		console.error('缺少环境变量 NOTION_API_KEY/NOTION_PAGE_ID/NOTION_DATABASE_ID，且没有 src/data/notion-content.json 兜底，无法生成内容');
-		process.exit(1);
-	}
-	content = JSON.parse(readFileSync(jsonPath, 'utf8'));
-	content.projects = (content.projects ?? []).map(coerceProject).filter((p) => p.name && p.status !== '隐藏');
-	console.log(`无 Notion 密钥，用已提交的 ${jsonPath} 兜底：${content.projects.length} 个项目（文章不生成不删除）`);
-}
-
-const { homeIntro, projectsIntro, projects } = content;
-if (projects.length === 0) throw new Error('项目库是空的，拒绝生成空内容');
-if (!homeIntro || !projectsIntro) {
+const content = hasKeys
+	? await fetchFromNotion()
+	: JSON.parse(readFileSync(jsonPath, 'utf8'));
+const { homeIntro, projectsIntro } = content;
+if (!homeIntro?.trim() || !projectsIntro?.trim()) {
 	throw new Error('内容里没找到“首页介绍”或“公开项目页介绍”');
 }
 
-const featured = projects.filter((p) => p.featured);
-const publicProjects = projects.filter((p) => p.public);
+function validateSlug(slug, seen, kind) {
+	if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug ?? '')) {
+		throw new Error(`${kind}的 slug 无效，请使用小写字母、数字及连字符`);
+	}
+	if (seen.has(slug)) throw new Error(`${kind}有重复的 slug：${slug}`);
+	seen.add(slug);
+}
+
+const projectSlugs = new Set();
+const toGenerate = content.projects
+	.map(coerceProject)
+	.filter(isPublishableProject)
+	.sort((a, b) => a.order - b.order);
+if (!toGenerate.length) throw new Error('未发现可公开的项目，拒绝覆盖网站');
+for (const p of toGenerate) {
+	if (!p.name.trim()) throw new Error('已公开项目缺少名称');
+	validateSlug(p.slug, projectSlugs, '项目');
+}
+
+const articleSlugs = new Set();
+const publishable = (content.articles ?? [])
+	.filter((a) => a.type === '文章' && a.status === '已发布')
+	.map((a) => {
+		if (a.hasPassword) throw new Error('已发布文章设置了密码；静态站无法保护它，请转为草稿或移除密码');
+		if (!a.title.trim()) throw new Error('已发布文章缺少标题');
+		const slug = slugify(a.slug) || slugify(a.title) || a.id.replace(/-/g, '').slice(0, 8);
+		validateSlug(slug, articleSlugs, '文章');
+		return { ...a, slug };
+	});
+const prevGenerated = hasKeys && existsSync(postsManifestPath)
+	? JSON.parse(readFileSync(postsManifestPath, 'utf8'))
+	: [];
+if (!Array.isArray(prevGenerated) || prevGenerated.some(
+	(file) => typeof file !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(file),
+)) throw new Error('文章生成清单格式无效');
+for (const a of publishable) {
+	const file = `${a.slug}.md`;
+	if (existsSync(join(postsDir, file)) && !prevGenerated.includes(file)) {
+		throw new Error(`文章 slug 与现有非同步文件冲突：${a.slug}`);
+	}
+}
+// 先拉齐所有正文；任何源站错误都在写文件前中止。
+const imageStore = createNotionImageStore(join(root, 'public', 'notion-media'));
+const articleBodies = new Map();
+for (const a of publishable) {
+	const blocks = await fetchBlocksRecursive(a.id);
+	await imageStore.rewrite(blocks);
+	articleBodies.set(a.slug, blocksToMarkdown(blocks));
+}
+console.log(`发布清单：项目 ${[...projectSlugs].join(', ')}；${hasKeys ? `文章 ${[...articleSlugs].join(', ') || '无'}` : '文章沿用仓库快照'}`);
+if (hasKeys) {
+	mkdirSync(dirname(jsonPath), { recursive: true });
+	const projects = toGenerate.map((p) => ({ ...p, url: p.public ? p.url : '' }));
+	writeFileSync(jsonPath, JSON.stringify({ homeIntro, projectsIntro, projects }, null, '\t') + '\n');
+}
 
 // ---------- GitHub 仓库真实建库日期（公开接口，无需认证） ----------
 async function repoCreatedDate(repo, fallback) {
@@ -246,13 +288,9 @@ async function resolveProjectDate(p, file) {
 	return fallbackDate ?? '2026-11-10';
 }
 
-// ---------- 生成项目 md（精选 ∪ 公开） ----------
-// 首页取 featured，项目页取 public，所以两个集合都要生成文件。
+// ---------- 仅生成显式公开的项目 ----------
 mkdirSync(projectsDir, { recursive: true });
 const wanted = new Set();
-const toGenerate = [...new Map([...featured, ...publicProjects].map((p) => [p.name, p])).values()].sort(
-	(a, b) => a.order - b.order,
-);
 for (const p of toGenerate) {
 	const slug = p.slug;
 	wanted.add(`${slug}.md`);
@@ -290,14 +328,11 @@ for (const file of readdirSync(projectsDir)) {
 
 // ---------- 生成文章 md（只在有密钥时；无密钥不生成不删除） ----------
 if (hasKeys) {
+	imageStore.save();
 	mkdirSync(postsDir, { recursive: true });
-	const prevGenerated = existsSync(postsManifestPath)
-		? JSON.parse(readFileSync(postsManifestPath, 'utf8'))
-		: [];
 	const wantedPosts = new Set();
-	const publishable = articles.filter((a) => a.type === '文章' && a.status === '已发布');
 	for (const a of publishable) {
-		const slug = slugify(a.slug) || slugify(a.title) || a.id.replace(/-/g, '').slice(0, 8);
+		const { slug } = a;
 		wantedPosts.add(`${slug}.md`);
 		const title = a.title.length > 60 ? a.title.slice(0, 57) + '...' : a.title;
 		if (a.title.length > 60) console.warn(`文章标题超 60 字已截断：${a.title}`);
@@ -310,8 +345,7 @@ if (hasKeys) {
 		];
 		if (a.tags.length) fm.push(`tags: [${a.tags.map((t) => yamlSq(t)).join(', ')}]`);
 		fm.push('---');
-		const blocks = await fetchBlocksRecursive(a.id);
-		const body = blocksToMarkdown(blocks);
+		const body = articleBodies.get(slug);
 		writeFileSync(join(postsDir, `${slug}.md`), `${fm.join('\n')}\n\n${body}`);
 		console.log(`已生成 content/posts/${slug}.md（${date}，${a.tags.length} 个标签）`);
 	}

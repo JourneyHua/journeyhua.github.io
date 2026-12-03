@@ -51,14 +51,8 @@ function renderBlock(block, renderChildren) {
 		case 'divider':
 			return ['---'];
 		case 'image': {
-			const src = b.type === 'external' ? b.external?.url : b.file?.url;
+			const src = b.type === 'site_asset' ? b.url : b.external?.url;
 			if (!src) return [];
-			if (b.type === 'file') {
-				console.warn(
-					'图片是 Notion 内传文件，链接会过期，建议换成外链图床：',
-					String(src).slice(0, 80),
-				);
-			}
 			return [`![${richTextToMd(b.caption) || '图片'}](${src})`];
 		}
 		case 'callout': {

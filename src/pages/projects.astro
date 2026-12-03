@@ -19,11 +19,11 @@ const meta = {
 <PageLayout meta={meta}>
 	<h1 class="title mb-12">公开项目</h1>
 	<p class="mb-12">{siteContent.projectsIntro}</p>
-	<ul class="space-y-4" role="list">
+	<ul class="grid gap-4 sm:grid-cols-2" role="list">
 		{
 			publicProjects.map((p) => (
-				<li class="grid gap-1 sm:grid-cols-[auto_1fr]">
-					<ProjectPreview project={p} withDesc />
+				<li class="min-w-0">
+					<ProjectPreview project={p} />
 				</li>
 			))
 		}

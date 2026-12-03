@@ -24,18 +24,22 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-      # 注意：package-lock.json 未进仓库（连接器单次调用传不了 197KB 的文件），
-      # 所以这里用 npm install 而不是 npm ci。
       - name: Install dependencies
-        run: npm install
-      - name: Fetch content from Notion
+        run: npm ci
+      - name: Test Notion publishing
+        run: node --test scripts/fetch-notion.test.mjs
+      - name: Build from Notion
         env:
           NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}
           NOTION_PAGE_ID: ${{ secrets.NOTION_PAGE_ID }}
           NOTION_DATABASE_ID: ${{ secrets.NOTION_DATABASE_ID }}
-        run: node scripts/fetch-notion.mjs
-      - name: Build
-        run: npm run build
+          NOTION_ARTICLES_DATABASE_ID: ${{ secrets.NOTION_ARTICLES_DATABASE_ID }}
+        run: |
+          if [ -z "$NOTION_API_KEY" ] || [ -z "$NOTION_PAGE_ID" ] || [ -z "$NOTION_DATABASE_ID" ]; then
+            echo "Required Notion secrets are missing; refusing to deploy a snapshot."
+            exit 1
+          fi
+          npm run build
       - name: Verify CNAME
         run: |
           test -f dist/CNAME || { echo "dist/CNAME 缺失，停止部署"; exit 1; }
