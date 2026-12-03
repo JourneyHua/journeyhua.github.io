@@ -1,0 +1,23 @@
+{
+  "name": "journeyhua-private-posts",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "UNLOCK_LIMIT",
+        "class_name": "UnlockLimit"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": [
+        "UnlockLimit"
+      ]
+    }
+  ]
+}

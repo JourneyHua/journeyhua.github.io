@@ -17,6 +17,7 @@ import {
 	satteriReadingTimePlugin,
 	satteriUnwrapImagesPlugin,
 } from "./src/plugins/satteri";
+import lockedSlugs from "./src/data/locked-posts.json";
 import { expressiveCodeOptions, siteConfig } from "./src/site.config";
 
 // https://astro.build/config
@@ -28,7 +29,7 @@ export default defineConfig({
 	integrations: [
 		expressiveCode(expressiveCodeOptions),
 		icon(),
-		sitemap(),
+		sitemap({ filter: (page) => !(lockedSlugs as string[]).some((slug) => new URL(page).pathname === "/posts/" + slug + "/") }),
 		mdx(),
 		robotsTxt(),
 		webmanifest({

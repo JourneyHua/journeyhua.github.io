@@ -5,7 +5,7 @@
 //
 // 项目：已发布 = 公开仓库项目；公开展示 = 可公开介绍但不链接仓库；
 // 精选只控制已准许展示的项目是否上首页，草稿/隐藏永不进入产物。
-// 文章：仅已发布的文章生成静态页；设置「密码」不是访问控制，构建会拒绝发布该行。
+// 已发布的密码文章只生成入口；正文不会被抓取或打包。
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -26,6 +26,7 @@ if (!hasKeys && (requiredKeys.some(Boolean) || NOTION_ARTICLES_DATABASE_ID)) {
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const jsonPath = join(root, 'src', 'data', 'notion-content.json');
 const siteContentPath = join(root, 'src', 'data', 'site-content.json');
+const lockedPath = join(root, 'src', 'data', 'locked-posts.json');
 const projectsDir = join(root, 'content', 'projects');
 const postsDir = join(root, 'content', 'posts');
 const postsManifestPath = join(postsDir, '.generated.json');
@@ -274,10 +275,10 @@ const articleSlugs = new Set();
 const publishable = (content.articles ?? [])
 	.filter((a) => a.type === '文章' && a.status === '已发布')
 	.map((a) => {
-		if (a.hasPassword) throw new Error('已发布文章设置了密码；静态站无法保护它，请转为草稿或移除密码');
 		if (!a.title.trim()) throw new Error('已发布文章缺少标题');
 		const slug = slugify(a.slug) || slugify(a.title) || a.id.replace(/-/g, '').slice(0, 8);
 		validateSlug(slug, articleSlugs, '文章');
+		if (a.hasPassword && a.slug !== slug) throw new Error('密码文章需要填写唯一的小写英文 slug');
 		return { ...a, slug };
 	});
 const prevGenerated = hasKeys && existsSync(postsManifestPath)
@@ -286,6 +287,8 @@ const prevGenerated = hasKeys && existsSync(postsManifestPath)
 if (!Array.isArray(prevGenerated) || prevGenerated.some(
 	(file) => typeof file !== 'string' || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.md$/.test(file),
 )) throw new Error('文章生成清单格式无效');
+const lockedSlugs = publishable.filter(a => a.hasPassword).map(a => a.slug);
+const publicPosts = publishable.filter(a => !a.hasPassword);
 for (const a of publishable) {
 	const file = `${a.slug}.md`;
 	if (existsSync(join(postsDir, file)) && !prevGenerated.includes(file)) {
@@ -306,12 +309,12 @@ for (const p of toGenerate) {
 	projectCovers.set(p.slug, coverBlock.image.url);
 }
 const articleBodies = new Map();
-for (const a of publishable) {
+for (const a of publicPosts) {
 	const blocks = await fetchBlocksRecursive(a.id);
 	await imageStore.rewrite(blocks);
 	articleBodies.set(a.slug, blocksToMarkdown(blocks));
 }
-console.log(`发布清单：项目 ${[...projectSlugs].join(', ')}；${hasKeys ? `文章 ${[...articleSlugs].join(', ') || '无'}` : '文章沿用仓库快照'}`);
+console.log(`发布清单：项目 ${[...projectSlugs].join(', ')}；${hasKeys ? `文章 ${publicPosts.map(a => a.slug).join(', ') || '无'}` : '文章沿用仓库快照'}`);
 if (hasKeys) {
 	mkdirSync(dirname(jsonPath), { recursive: true });
 	const projects = toGenerate.map(({ coverFiles, ...p }) => ({ ...p, url: p.public ? p.url : '', releaseUrl: p.public ? p.releaseUrl : '' }));
@@ -391,7 +394,7 @@ if (hasKeys) {
 	imageStore.save();
 	mkdirSync(postsDir, { recursive: true });
 	const wantedPosts = new Set();
-	for (const a of publishable) {
+	for (const a of publicPosts) {
 		const { slug } = a;
 		wantedPosts.add(`${slug}.md`);
 		const title = a.title.length > 60 ? a.title.slice(0, 57) + '...' : a.title;
@@ -415,6 +418,7 @@ if (hasKeys) {
 			console.log(`已删除下线文章 ${file}`);
 		}
 	}
+	writeFileSync(lockedPath, JSON.stringify(lockedSlugs.sort(), null, '\t') + '\n');
 	writeFileSync(postsManifestPath, JSON.stringify([...wantedPosts].sort(), null, '\t') + '\n');
 	console.log(`文章清单已写入 ${postsManifestPath}：${wantedPosts.size} 篇`);
 }

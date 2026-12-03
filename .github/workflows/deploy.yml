@@ -27,7 +27,7 @@ jobs:
       - name: Install dependencies
         run: npm ci
       - name: Test Notion publishing
-        run: node --test scripts/fetch-notion.test.mjs
+        run: node --test scripts/fetch-notion.test.mjs tools/private-posts/worker.test.mjs
       - name: Build from Notion
         env:
           NOTION_API_KEY: ${{ secrets.NOTION_API_KEY }}

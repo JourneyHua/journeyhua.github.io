@@ -119,7 +119,6 @@ test('pages through both Notion databases and publishes only allowed content', (
 
 for (const [name, options, error] of [
 	['duplicate slug on the second page', { second: [article('second', 'First!')] }, /重复的 slug/],
-	['published article has a password', { second: [article('second', 'second', { password: 'dummy' })] }, /静态站无法保护/],
 	['article database renamed without explicit ID', { childName: '改名后' }, /未找到唯一/],
 	['article upload source is unavailable', { failBody: true }, /HTTP 503/],
 	['partial Notion configuration', { retainMissing: true }, /Notion 配置不完整/],
@@ -218,4 +217,15 @@ test('rejects duplicate homepage sections rather than silently hiding a section'
 	assert.notEqual(result.status, 0);
 	assert.match(result.stderr, /「首页栏目」.*不可重复/);
 	assert.equal(read('src/data/notion-content.json'), '{"before":true}');
+});
+
+test('never reads a password-protected body and produces only its route while normal posts still publish', (t) => {
+	const { root, read, result } = fixture(t, {
+		second: [article('second', 'second', { password:'never-save-this-test-password' })],
+		failBody:true,
+	});
+	assert.equal(result.status, 0, result.stderr);
+	assert.deepEqual(JSON.parse(read('src/data/locked-posts.json')), ['second']);
+	assert.deepEqual(readdirSync(join(root, 'content/posts')).sort(), ['.generated.json', 'first.md']);
+	assert.doesNotMatch(read('src/data/notion-content.json') + read('src/data/locked-posts.json') + result.stdout, /never-save-this-test-password/);
 });

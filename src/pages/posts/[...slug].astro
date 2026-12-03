@@ -2,23 +2,44 @@
 import { render } from "astro:content";
 import type { GetStaticPaths, InferGetStaticPropsType } from "astro";
 import { getAllPosts } from "@/data/post";
+import lockedSlugs from "@/data/locked-posts.json";
 import PostLayout from "@/layouts/BlogPost.astro";
 
 // if you're using an adaptor in SSR mode, getStaticPaths wont work -> https://docs.astro.build/en/guides/routing/#modifying-the-slug-example-for-ssr
 export const getStaticPaths = (async () => {
 	const blogEntries = await getAllPosts();
-	return blogEntries.map((post) => ({
-		params: { slug: post.id },
-		props: { post },
-	}));
+	return [
+		...blogEntries.map((post) => ({ params: { slug: post.id }, props: { post } })),
+		...(lockedSlugs as string[]).map((slug) => ({ params: { slug }, props: { post: null } })),
+	];
 }) satisfies GetStaticPaths;
 
 type Props = InferGetStaticPropsType<typeof getStaticPaths>;
 
 const { post } = Astro.props;
-const { Content } = await render(post);
+const rendered = post ? await render(post) : null;
+const Content = rendered?.Content;
+const privateUrl = "https://journeyhua-private-posts.ihua.workers.dev/posts/" + Astro.params.slug + "/";
 ---
 
-<PostLayout post={post}>
-	<Content />
-</PostLayout>
+{post && Content ? (
+	<PostLayout post={post}><Content /></PostLayout>
+) : (
+	<html lang="zh-CN">
+		<head>
+			<meta charset="utf-8" />
+			<meta name="viewport" content="width=device-width,initial-scale=1" />
+			<meta name="robots" content="noindex, nofollow, noarchive" />
+			<meta name="referrer" content="no-referrer" />
+			<title>密码保护的文章 · JourneyHua</title>
+		</head>
+		<body style="font:1rem system-ui;max-width:36rem;margin:12vh auto;padding:0 1rem;color-scheme:light dark">
+			<main>
+				<h1>密码保护的文章</h1>
+				<p>验证通过后才能阅读正文。</p>
+				<p><a href={privateUrl}>输入密码</a></p>
+				<p><a href="/posts/">返回博客</a></p>
+			</main>
+		</body>
+	</html>
+)}
